@@ -21,7 +21,7 @@ template<typename Rel, typename Role>
 requires(rel_traits<Rel>::template end<Role>::cardinality == cardinality::many)
 struct rel_member<Rel, Role>
 {
-    detail::vector<ant::entity> related;
+    vector<ant::entity> related;
 };
 
 } // namespace ant::detail
