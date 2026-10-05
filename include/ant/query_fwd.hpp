@@ -11,6 +11,9 @@ template<typename Signature>
 class query;
 
 template<typename Signature>
+class query_rows;
+
+template<typename Signature>
 class query_row;
 
 template<typename... Parameters>

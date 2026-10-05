@@ -72,9 +72,8 @@ target_sources(ant
       include/ant/detail/store/store.hpp
       include/ant/detail/store/table.hpp
       include/ant/detail/store/table_column.hpp
-      include/ant/detail/query/query_compiler.hpp
+      include/ant/detail/query/compiled_query.hpp
       include/ant/detail/query/query_cursor.hpp
-      include/ant/detail/query/query_mapping.hpp
       include/ant/detail/query/query_layout.hpp
       include/ant/detail/type_traits/binding_traits.hpp
       include/ant/detail/type_traits/changeset_signature_traits.hpp
@@ -103,7 +102,7 @@ target_sources(ant
     src/detail/store/env_registry.cpp
     src/detail/store/table.cpp
     src/detail/store/table_column.cpp
-    src/detail/query/query_compiler.cpp
+    src/detail/query/compiled_query.cpp
     src/detail/query/query_cursor.cpp
     src/database.cpp
     src/schema.cpp

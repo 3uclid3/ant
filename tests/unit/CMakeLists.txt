@@ -14,7 +14,7 @@ add_executable(ant_unit
   src/detail/store/env_registry_tests.cpp
   src/detail/store/table_column_tests.cpp
   src/detail/store/table_tests.cpp
-  src/detail/query/query_compiler_tests.cpp
+  src/detail/query/compiled_query_tests.cpp
   src/detail/query/query_cursor_tests.cpp
   src/detail/query/query_layout_tests.cpp
   src/detail/system/system_arguments_tests.cpp

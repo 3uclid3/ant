@@ -32,7 +32,11 @@ TEST_CASE_FIXTURE(fixture, "query_layout::build: requires membership and rejects
     query_layout<signature> layout;
     layout.build(_catalog);
 
-    CHECK_EQ(layout.view().table(0), &_catalog.at(selected));
+    query_layout_view view = layout.view();
+    std::span tables = view.tables();
+
+    REQUIRE_GE(tables.size(), 1);
+    CHECK_EQ(tables[0], &_catalog.at(selected));
 }
 
 TEST_CASE_FIXTURE(fixture, "query_layout::column: maps components and membership for each table")
@@ -45,18 +49,21 @@ TEST_CASE_FIXTURE(fixture, "query_layout::column: maps components and membership
     query_layout<signature> layout;
     layout.build(_catalog);
 
-    const auto view = layout.view();
+    query_layout_view view = layout.view();
+    std::span tables = view.tables();
+
     bool saw_absent = false;
     bool saw_present = false;
     for (std::size_t i = 0; i < 2; ++i)
     {
-        const auto* table = view.table(i);
+        const auto* table = tables[i];
         saw_absent |= table == &_catalog.at(absent);
         saw_present |= table == &_catalog.at(present);
         CHECK_EQ(view.column<component<0>>(i), table->column_of<component<0>>());
         CHECK_EQ(view.column<component<1>>(i), table->column_of<component<1>>());
         CHECK_EQ(view.column<membership>(i), table->column_of<membership>());
     }
+
     CHECK(saw_absent);
     CHECK(saw_present);
 }
@@ -79,11 +86,11 @@ TEST_CASE_FIXTURE(fixture, "query_layout::sublayout: selects nested subtrees and
     const auto descendant = branch.sublayout<relation, child>();
     const auto sibling = layout.view().sublayout<relation, child>();
 
-    CHECK_EQ(branch.table(0), &_catalog.at(branch_table));
+    CHECK_EQ(branch.tables()[0], &_catalog.at(branch_table));
     CHECK_EQ(branch.column<membership>(0), _catalog.at(branch_table).column_of<membership>());
-    CHECK_EQ(descendant.table(0), &_catalog.at(nested_table));
+    CHECK_EQ(descendant.tables()[0], &_catalog.at(nested_table));
     CHECK_EQ(descendant.column<component<2>>(0), _catalog.at(nested_table).column_of<component<2>>());
-    CHECK_EQ(sibling.table(0), &_catalog.at(sibling_table));
+    CHECK_EQ(sibling.tables()[0], &_catalog.at(sibling_table));
     CHECK_EQ(sibling.column<component<3>>(0), _catalog.at(sibling_table).column_of<component<3>>());
 }
 
@@ -97,12 +104,15 @@ TEST_CASE_FIXTURE(fixture, "query_layout::build: rebuilds column mappings after 
     _catalog.ensure_of(component_bitset_of<component<0>, component<1>>());
     layout.build(_catalog);
 
-    const auto view = layout.view();
-    CHECK_NE(view.table(0), view.table(1));
+    query_layout_view view = layout.view();
+    std::span tables = view.tables();
+
+    CHECK_NE(tables[0], tables[1]);
+
     for (std::size_t i = 0; i < 2; ++i)
     {
-        CHECK_EQ(view.column<component<0>>(i), view.table(i)->column_of<component<0>>());
-        CHECK_EQ(view.column<component<1>>(i), view.table(i)->column_of<component<1>>());
+        CHECK_EQ(view.column<component<0>>(i), tables[i]->column_of<component<0>>());
+        CHECK_EQ(view.column<component<1>>(i), tables[i]->column_of<component<1>>());
     }
 }
 

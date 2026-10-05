@@ -2,7 +2,6 @@
 #include <doctest/doctest.h>
 
 #include <memory>
-#include <type_traits>
 #include <utility>
 
 #include <ant.testing/component.hpp>
@@ -114,7 +113,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: compiles a query on first 
 
 TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: refreshes a query when a matching table is added")
 {
-    auto count = [](query0 query) { return query.count_rows(); };
+    auto count = [](query0 query) { return count_rows(query); };
 
     system_arguments<type_list<query0>> arguments;
     CHECK_EQ(arguments.invoke(store, count), 0u);
@@ -131,8 +130,8 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: supplies distinct queries 
 
     system_arguments<type_list<query1, query0>> arguments;
     arguments.invoke(store, [](query1 first_query, query0 second_query) {
-        CHECK_EQ(first_query.count_rows(), 2u);
-        CHECK_EQ(second_query.count_rows(), 1u);
+        CHECK_EQ(count_rows(first_query), 2u);
+        CHECK_EQ(count_rows(second_query), 1u);
     });
 }
 
@@ -155,7 +154,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: injects mixed argument kin
 
     const auto result = arguments.invoke(store, [](query0 query, changes change, environment env) {
         change.set_env<component1>(env.get<component0>().value);
-        return query.count_rows() + env.get<component0>().value; }, accumulator);
+        return count_rows(query) + env.get<component0>().value; }, accumulator);
 
     CHECK_EQ(result, 43u);
     CHECK_EQ(accumulator.size(), 1u);

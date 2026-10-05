@@ -311,7 +311,7 @@ TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: supplies arguments in decla
 
     bool called = false;
     binding b{_store, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
-                  CHECK_EQ(query.count_rows(), 1u);
+                  CHECK_EQ(count_rows(query), 1u);
                   changes.set_env<testing::component<1>>(1);
                   env.get<testing::component<2>>().value = 42;
                   called = true;
@@ -374,7 +374,7 @@ TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: compiles query on first inv
     std::size_t row_count = 0;
 
     binding b{_store, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = query.count_rows();
+                  row_count = count_rows(query);
               }};
 
     b.invoke(_accumulator);
@@ -388,7 +388,7 @@ TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: recompiles cached query aft
     std::size_t row_count = 0;
 
     binding b{_store, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = query.count_rows();
+                  row_count = count_rows(query);
               }};
 
     b.invoke(_accumulator);

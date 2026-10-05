@@ -43,9 +43,15 @@ template<typename Signature>
 class query_layout_view
 {
 public:
+    query_layout_view() noexcept = default;
+    query_layout_view(const query_layout_view&) noexcept = default;
+    query_layout_view& operator=(const query_layout_view&) noexcept = default;
+    query_layout_view(query_layout_view&&) noexcept = default;
+    query_layout_view& operator=(query_layout_view&&) noexcept = default;
+
     explicit query_layout_view(std::span<const query_layout_part, query_layout_part_count_of<Signature>> parts) noexcept;
 
-    auto table(std::size_t index) const noexcept -> const ant::detail::table*;
+    auto tables() const noexcept -> std::span<table* const>;
 
     template<typename Type>
     auto column(std::size_t table_index) const noexcept -> std::size_t;
@@ -139,9 +145,9 @@ query_layout_view<Signature>::query_layout_view(std::span<const query_layout_par
 }
 
 template<typename Signature>
-auto query_layout_view<Signature>::table(std::size_t index) const noexcept -> const ant::detail::table*
+auto query_layout_view<Signature>::tables() const noexcept -> std::span<table* const>
 {
-    return _parts[0].tables[index];
+    return _parts[0].tables;
 }
 
 template<typename Signature>
