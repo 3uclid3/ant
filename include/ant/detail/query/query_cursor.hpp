@@ -18,6 +18,8 @@ public:
 
     explicit query_cursor(std::span<detail::table* const> tables) noexcept;
     query_cursor(std::span<detail::table* const> tables, std::size_t table_index, std::size_t row_index) noexcept;
+    // Positions at the end when the entity is absent from the selected tables.
+    query_cursor(std::span<detail::table* const> tables, ant::entity e) noexcept;
 
     auto operator==(const query_cursor& other) const noexcept -> bool;
     auto operator!=(const query_cursor& other) const noexcept -> bool = default;

@@ -17,9 +17,6 @@ public:
     using signature = Signature;
     using signature_traits = query_signature_traits<Signature>;
 
-    using row_type = query_row<Signature>;
-    using iterator = query_iterator<Signature>;
-
 public:
     compiled_query() noexcept = default;
     compiled_query(const compiled_query&) = delete;

@@ -1,6 +1,7 @@
 #include <ant/detail/system/system_arguments.hpp>
 #include <doctest/doctest.h>
 
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -113,7 +114,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: compiles a query on first 
 
 TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: refreshes a query when a matching table is added")
 {
-    auto count = [](query0 query) { return count_rows(query); };
+    auto count = [](query0 query) { return std::distance(query.begin(), query.end()); };
 
     system_arguments<type_list<query0>> arguments;
     CHECK_EQ(arguments.invoke(store, count), 0u);
@@ -130,8 +131,8 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: supplies distinct queries 
 
     system_arguments<type_list<query1, query0>> arguments;
     arguments.invoke(store, [](query1 first_query, query0 second_query) {
-        CHECK_EQ(count_rows(first_query), 2u);
-        CHECK_EQ(count_rows(second_query), 1u);
+        CHECK_EQ(std::distance(first_query.begin(), first_query.end()), 2u);
+        CHECK_EQ(std::distance(second_query.begin(), second_query.end()), 1u);
     });
 }
 
@@ -154,7 +155,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: injects mixed argument kin
 
     const auto result = arguments.invoke(store, [](query0 query, changes change, environment env) {
         change.set_env<component1>(env.get<component0>().value);
-        return count_rows(query) + env.get<component0>().value; }, accumulator);
+        return std::distance(query.begin(), query.end()) + env.get<component0>().value; }, accumulator);
 
     CHECK_EQ(result, 43u);
     CHECK_EQ(accumulator.size(), 1u);

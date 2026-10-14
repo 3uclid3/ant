@@ -50,6 +50,34 @@ TEST_CASE_FIXTURE(fixture, "query_cursor: invalid")
     CHECK_FALSE(cursor.is_valid());
 }
 
+TEST_CASE_FIXTURE(fixture, "query_cursor::ctor: positions at the selected entity")
+{
+    table0().insert(entity{1});
+    table1().insert(entity{2});
+    table1().insert(entity{3});
+
+    std::vector<detail::table*> tables{&table0(), &table1()};
+    query_cursor cursor{tables, entity{3}};
+
+    REQUIRE(cursor.is_valid());
+    CHECK_EQ(cursor.table_index(), 1);
+    CHECK_EQ(cursor.row_index(), 1);
+    CHECK_EQ(cursor.entity(), entity{3});
+}
+
+TEST_CASE_FIXTURE(fixture, "query_cursor::ctor: positions at end when the entity is absent")
+{
+    table0().insert(entity{1});
+    table1().insert(entity{2});
+
+    std::vector<detail::table*> tables{&table0(), &table1()};
+    query_cursor cursor{tables, entity{999}};
+    query_cursor end{tables, tables.size(), 0};
+
+    CHECK_FALSE(cursor.is_valid());
+    CHECK_EQ(cursor, end);
+}
+
 TEST_CASE_FIXTURE(fixture, "query_cursor::advance: returns false when empty")
 {
     std::vector<detail::table*> tables{};

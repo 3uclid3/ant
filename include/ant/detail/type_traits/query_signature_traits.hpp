@@ -170,7 +170,6 @@ template<typename Joins, typename Rel, typename Role>
 using join_signature_of = typename join_signature<join_of<Joins, Rel, Role>>::type;
 
 template<typename Rel, typename Role>
-static constexpr bool is_cardinality_one_v = std::is_same_v<typename rel_traits<Rel>::first::role, one<Role>>
-                                             || std::is_same_v<typename rel_traits<Rel>::second::role, one<Role>>;
+static constexpr bool is_cardinality_one_v = rel_traits<Rel>::template end<Role>::cardinality == cardinality::one;
 
 } // namespace ant::detail

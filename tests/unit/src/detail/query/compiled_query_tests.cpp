@@ -1,6 +1,8 @@
 #include <ant/detail/query/compiled_query.hpp>
 #include <doctest/doctest.h>
 
+#include <iterator>
+
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
 #include <ant/detail/store/catalog.hpp>
@@ -31,7 +33,7 @@ TEST_CASE_FIXTURE(fixture, "query_compiler::compile: supports sequential query c
 
     query query = cq.query();
     CHECK(query.row(e).has_value());
-    CHECK_EQ(count_rows(query), 1u);
+    CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
 }
 
 TEST_CASE_FIXTURE(fixture, "query_compiler::recompile: recompiles query when catalog changes")

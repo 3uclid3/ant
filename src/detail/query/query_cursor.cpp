@@ -16,6 +16,21 @@ query_cursor::query_cursor(std::span<detail::table* const> tables, std::size_t t
 {
 }
 
+query_cursor::query_cursor(std::span<detail::table* const> tables, ant::entity e) noexcept
+    : _tables(tables)
+    , _table_index(tables.size())
+{
+    for (std::size_t i = 0; i < tables.size(); ++i)
+    {
+        if (const auto row = tables[i]->row_of(e); row != detail::table::npos)
+        {
+            _table_index = i;
+            _row_index = row;
+            return;
+        }
+    }
+}
+
 auto query_cursor::operator==(const query_cursor& other) const noexcept -> bool
 {
     return _tables.data() == other._tables.data() && _table_index == other._table_index && _row_index == other._row_index;

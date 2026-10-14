@@ -39,7 +39,6 @@ target_sources(ant
       include/ant/memory.hpp
       include/ant/query.hpp
       include/ant/query_fwd.hpp
-      include/ant/query_iterator.hpp
       include/ant/schema.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
@@ -74,6 +73,7 @@ target_sources(ant
       include/ant/detail/store/table_column.hpp
       include/ant/detail/query/compiled_query.hpp
       include/ant/detail/query/query_cursor.hpp
+      include/ant/detail/query/matches_query.hpp
       include/ant/detail/query/query_layout.hpp
       include/ant/detail/type_traits/binding_traits.hpp
       include/ant/detail/type_traits/changeset_signature_traits.hpp

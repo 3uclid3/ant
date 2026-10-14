@@ -9,6 +9,7 @@ add_executable(ant_unit
   src/detail/core/dynamic_bitset_tests.cpp
   src/detail/store/catalog_tests.cpp
   src/detail/store/entity_creator.hpp
+  src/detail/store/entity_creator_tests.cpp
   src/detail/store/entity_registry_tests.cpp
   src/detail/store/entity_traits_tests.cpp
   src/detail/store/env_registry_tests.cpp
@@ -16,6 +17,7 @@ add_executable(ant_unit
   src/detail/store/table_tests.cpp
   src/detail/query/compiled_query_tests.cpp
   src/detail/query/query_cursor_tests.cpp
+  src/detail/query/matches_query_tests.cpp
   src/detail/query/query_layout_tests.cpp
   src/detail/system/system_arguments_tests.cpp
   src/binding_tests.cpp

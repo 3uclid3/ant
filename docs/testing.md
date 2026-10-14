@@ -133,7 +133,13 @@ library. For example,
 [`detail::entity_creator`](../tests/unit/src/detail/store/entity_creator.hpp)
 creates entities directly through the catalog and entity registry for storage
 and query tests. Its `create_entity<Indices...>()` overloads use indexed
-components and optionally accept initial values.
+components and optionally accept initial values or explicit `rel_member<Rel, Role>`
+objects alongside default-initialized indexed components. For relationship setup,
+create both endpoint memberships, then call
+`link<Rel, FirstRole, SecondRole>(first, second)`. This helper updates both
+memberships without moving entities between tables, avoids duplicate links, and
+asserts on conflicting single memberships. Empty memberships
+are temporary test setup state and must be linked before querying them.
 
 ## Coverage
 
