@@ -18,6 +18,8 @@ auto change_executor::execute(coalesced_changes& changes, change_accumulator& li
     execute_envs(changes);
     execute_destroy_entities(changes, lifecycle_accumulator);
     execute_entities(changes, lifecycle_accumulator);
+    execute_relation_one_end_changes(changes, lifecycle_accumulator);
+    execute_relation_many_end_changes(changes, lifecycle_accumulator);
 }
 
 auto change_executor::execute_envs(coalesced_changes& changes) -> void
@@ -102,6 +104,32 @@ auto change_executor::execute_entities(coalesced_changes& changes, change_accumu
     }
 
     changes.entities.clear();
+}
+
+auto change_executor::execute_relation_one_end_changes(coalesced_changes& changes, change_accumulator&) -> void
+{
+    for (auto& change : changes.relation_one_end_changes)
+    {
+        const entity_location location = _store.entities.locate(change.owner);
+        ANT_ASSERT(location != entity_location::invalid);
+
+        change.update(_store.catalog.at(location.table), location.row, change.partner);
+    }
+
+    changes.relation_one_end_changes.clear();
+}
+
+auto change_executor::execute_relation_many_end_changes(coalesced_changes& changes, change_accumulator&) -> void
+{
+    for (auto& change : changes.relation_many_end_changes)
+    {
+        const entity_location location = _store.entities.locate(change.owner);
+        ANT_ASSERT(location != entity_location::invalid);
+
+        change.update(_store.catalog.at(location.table), location.row, change.inserts, change.removes);
+    }
+
+    changes.relation_many_end_changes.clear();
 }
 
 auto change_executor::insert_entity(entity e, std::size_t table, std::span<component_construct> ctors) -> std::size_t

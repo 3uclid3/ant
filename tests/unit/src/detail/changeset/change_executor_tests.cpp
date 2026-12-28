@@ -2,12 +2,16 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <span>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
 #include <ant/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
+#include <ant/detail/changeset/coalesced_change.hpp>
 #include <ant/detail/changeset/lifecycle_registry.hpp>
+#include <ant/detail/relation/rel_member.hpp>
 #include <ant/detail/store/catalog.hpp>
 #include <ant/detail/store/entity_registry.hpp>
 #include <ant/detail/store/env_registry.hpp>
@@ -97,6 +101,52 @@ struct fixture
     lifecycle_registry _lifecycle_registry{_store.schema.range()};
     change_executor _executor{_store, _lifecycle_registry};
 };
+
+struct parent;
+struct child;
+struct parenthood : rel<one<parent>, many<child>>
+{};
+
+struct mentor;
+struct mentee;
+struct mentorship : rel<one<mentor>, many<mentee>>
+{};
+
+using mentor_member = rel_member<mentorship, mentor>;
+using parent_member = rel_member<parenthood, parent>;
+using children_member = rel_member<parenthood, child>;
+
+struct relation_fixture
+{
+    template<typename Member>
+    auto related(entity owner) const -> const auto&;
+
+    store storage{testing::make_schema<parenthood, mentorship, testing::component<0>>()};
+    entity_creator creator{storage.schema, storage.entities, storage.catalog};
+    change_accumulator accumulator{storage.schema};
+    lifecycle_registry lifecycle{storage.schema.range()};
+    change_executor executor{storage, lifecycle};
+    coalesced_changes changes;
+};
+
+template<typename Member>
+auto relation_fixture::related(entity owner) const -> const auto&
+{
+    const auto location = storage.entities.locate(owner);
+    return storage.catalog.at(location.table).at<Member>(location.row).related;
+}
+
+auto replace_parent(table& target, std::size_t row, entity partner) -> void
+{
+    target.at<parent_member>(row).related = partner;
+}
+
+auto replace_children(table& target, std::size_t row, std::span<const entity> inserts, std::span<const entity> removes) -> void
+{
+    auto& children = target.at<children_member>(row).related;
+    std::erase_if(children, [&](entity e) { return std::ranges::contains(removes, e); });
+    children.insert(children.end(), inserts.begin(), inserts.end());
+}
 
 struct single_component_scenario_fixture : fixture
 {
@@ -220,6 +270,144 @@ swap_scenario_fixture::swap_scenario_fixture()
     const entity_location previous = _entity_registry.locate(survivor);
     REQUIRE_EQ(previous.table, vacated.table);
     REQUIRE_NE(previous.row, vacated.row);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: single replacements target each owner independently")
+{
+    const auto a = storage.entities.create();
+    const auto b = storage.entities.create();
+    const auto first = creator.create_entity(parent_member{a});
+    const auto untouched = creator.create_entity(parent_member{a});
+    const auto last = creator.create_entity(parent_member{b});
+    changes.relation_one_end_changes.push_back({last, a, replace_parent});
+    changes.relation_one_end_changes.push_back({first, b, replace_parent});
+    REQUIRE_FALSE(changes.empty());
+
+    executor.execute(changes, accumulator);
+
+    CHECK_EQ(related<parent_member>(first), b);
+    CHECK_EQ(related<parent_member>(untouched), a);
+    CHECK_EQ(related<parent_member>(last), a);
+    CHECK(changes.empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection replacements forward all inserts and removals")
+{
+    const auto a = storage.entities.create();
+    const auto b = storage.entities.create();
+    const auto c = storage.entities.create();
+    const auto d = storage.entities.create();
+    const auto e = storage.entities.create();
+    const auto owner = creator.create_entity(children_member{{a, b, c}});
+    changes.relation_many_end_changes.push_back({owner, {d, e}, {a, c}, replace_children});
+    REQUIRE_FALSE(changes.empty());
+
+    executor.execute(changes, accumulator);
+
+    CHECK(std::ranges::is_permutation(related<children_member>(owner), std::array{b, d, e}));
+    CHECK(changes.empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: reparenting updates both collections and the single membership")
+{
+    const auto from = creator.create_entity(children_member{});
+    const auto to = creator.create_entity(children_member{});
+    const auto moving = creator.create_entity(parent_member{});
+    const auto staying = creator.create_entity(parent_member{});
+    const auto sibling = creator.create_entity(parent_member{});
+    creator.link<parenthood, parent, child>(from, moving);
+    creator.link<parenthood, parent, child>(from, staying);
+    creator.link<parenthood, parent, child>(to, sibling);
+    changes.relation_one_end_changes.push_back({moving, to, replace_parent});
+    changes.relation_many_end_changes.push_back({from, {}, {moving}, replace_children});
+    changes.relation_many_end_changes.push_back({to, {moving}, {}, replace_children});
+
+    executor.execute(changes, accumulator);
+
+    CHECK_EQ(related<parent_member>(moving), to);
+    CHECK(std::ranges::equal(related<children_member>(from), std::array{staying}));
+    CHECK(std::ranges::is_permutation(related<children_member>(to), std::array{sibling, moving}));
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: replacement survives swap-back destruction and an archetype change")
+{
+    const auto a = storage.entities.create();
+    const auto b = storage.entities.create();
+    const auto removed = creator.create_entity(parent_member{a});
+    const auto owner = creator.create_entity(parent_member{a});
+    accumulator.emplace_destroy(removed);
+    accumulator.emplace_attach<testing::component<0>>(owner);
+    change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
+    coalescer.consume(accumulator);
+    changes = coalescer.coalesce();
+    changes.relation_one_end_changes.push_back({owner, b, replace_parent});
+
+    executor.execute(changes, accumulator);
+
+    CHECK_FALSE(storage.entities.contains(removed));
+    CHECK(storage.catalog.at(storage.entities.locate(owner).table).components().test(component_index_of<testing::component<0>>()));
+    CHECK_EQ(related<parent_member>(owner), b);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection update survives swap-back destruction and an archetype change")
+{
+    const auto a = storage.entities.create();
+    const auto b = storage.entities.create();
+    const auto c = storage.entities.create();
+    const auto removed = creator.create_entity(children_member{{a}});
+    const auto owner = creator.create_entity(children_member{{b, c}});
+    const auto before = storage.entities.locate(owner);
+    REQUIRE_NE(before.row, storage.entities.locate(removed).row);
+
+    accumulator.emplace_destroy(removed);
+    accumulator.emplace_attach<testing::component<0>>(owner);
+    change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
+    coalescer.consume(accumulator);
+    changes = coalescer.coalesce();
+    changes.relation_many_end_changes.push_back({owner, {a}, {b}, replace_children});
+
+    executor.execute(changes, accumulator);
+
+    CHECK_FALSE(storage.entities.contains(removed));
+    CHECK_NE(storage.entities.locate(owner).table, before.table);
+    CHECK(std::ranges::is_permutation(related<children_member>(owner), std::array{a, c}));
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: distinct relationships on one owner use their own callbacks")
+{
+    const auto original = storage.entities.create();
+    const auto new_parent = storage.entities.create();
+    const auto new_mentor = storage.entities.create();
+    const auto owner = creator.create_entity(parent_member{original}, mentor_member{original});
+    changes.relation_one_end_changes.push_back({owner, new_parent, replace_parent});
+    changes.relation_one_end_changes.push_back({owner, new_mentor, [](table& target, std::size_t row, entity partner) {
+                                                    target.at<mentor_member>(row).related = partner;
+                                                }});
+
+    executor.execute(changes, accumulator);
+
+    CHECK_EQ(related<parent_member>(owner), new_parent);
+    CHECK_EQ(related<mentor_member>(owner), new_mentor);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection removal applies when the partner is destroyed")
+{
+    const auto owner = creator.create_entity(children_member{});
+    const auto removed = creator.create_entity(parent_member{});
+    const auto staying = creator.create_entity(parent_member{});
+    creator.link<parenthood, parent, child>(owner, removed);
+    creator.link<parenthood, parent, child>(owner, staying);
+    accumulator.emplace_destroy(removed);
+    change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
+    coalescer.consume(accumulator);
+    changes = coalescer.coalesce();
+    changes.relation_many_end_changes.push_back({owner, {}, {removed}, replace_children});
+
+    executor.execute(changes, accumulator);
+
+    CHECK_FALSE(storage.entities.contains(removed));
+    CHECK(std::ranges::equal(related<children_member>(owner), std::array{staying}));
+    CHECK_EQ(related<parent_member>(staying), owner);
 }
 
 TEST_CASE_FIXTURE(fixture, "change_executor::execute: destroy entities erase entity from catalog")
