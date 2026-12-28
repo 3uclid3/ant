@@ -261,6 +261,20 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroyed sibli
     CHECK(update.update != nullptr);
 }
 
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying the last child detaches the surviving parent's children membership")
+{
+    accumulator.emplace_destroy(add_child());
+
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(changes.entities.front().entity, owner);
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<children_member>());
+    CHECK_EQ(changes.entities.front().new_table_index, tables.ensure_of(component_bitset_of<testing::component<0>>()));
+    CHECK(changes.relation_many_end_changes.empty());
+}
+
 TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying both endpoints skips relationship updates")
 {
     const entity e = add_child();
