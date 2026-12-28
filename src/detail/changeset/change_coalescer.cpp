@@ -32,6 +32,7 @@ auto change_coalescer::consume(change_accumulator& accumulator) -> void
 auto change_coalescer::coalesce() -> coalesced_changes
 {
     coalesce_destroy_entity_relations();
+    coalesce_relations();
     coalesce_entities();
 
     return std::move(_changes);
@@ -217,6 +218,33 @@ auto change_coalescer::coalesce_destroy_entity_relations() -> void
             }
         });
     }
+}
+
+auto change_coalescer::coalesce_relations() -> void
+{
+    std::erase_if(_changes.relation_many_end_changes, [this](const auto& change) {
+        if (!change.inserts.empty())
+        {
+            return false;
+        }
+
+        const auto loc = _entity_registry.locate(change.owner);
+        ANT_ASSERT(loc != entity_location::invalid);
+
+        const relation_meta& rel = _schema.rel_member_relation(change.rel_member);
+        std::span related = rel.end_from_rel_member(change.rel_member).vtable.read(_catalog.at(loc.table), loc.row);
+
+        if (related.size() != change.removes.size())
+        {
+            return false;
+        }
+
+        ANT_ASSERT(std::ranges::all_of(related, [&change](entity e) { return std::ranges::contains(change.removes, e); }));
+
+        _changing_entities[change.owner].detach_components.set_safe(change.rel_member);
+
+        return true;
+    });
 }
 
 auto change_coalescer::coalesce_entities() -> void

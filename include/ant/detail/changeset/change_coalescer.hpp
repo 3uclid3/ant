@@ -46,6 +46,7 @@ private:
     auto consume_change(unset_change& change) -> void;
 
     auto coalesce_destroy_entity_relations() -> void;
+    auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
     auto ensure_entity(entity entity) -> coalescing_entity&;
