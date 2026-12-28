@@ -8,6 +8,7 @@
 #include <ant/detail/core/containers.hpp>
 #include <ant/detail/store/entity_location.hpp>
 #include <ant/entity.hpp>
+#include <ant/relation/relation_index.hpp>
 
 namespace ant::detail {
 
@@ -33,14 +34,18 @@ using update_many_fn = void (*)(table&, std::size_t, std::span<const entity>, st
 
 struct coalesced_relation_one_end_change
 {
+    component_index rel_member;
     entity owner;
+
     entity partner;
     update_one_fn update;
 };
 
 struct coalesced_relation_many_end_change
 {
+    component_index rel_member;
     entity owner;
+
     vector<entity> inserts;
     vector<entity> removes;
     update_many_fn update;

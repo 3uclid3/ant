@@ -46,6 +46,11 @@ target_sources(ant
       include/ant/component/component_meta.hpp
       include/ant/component/component_name.hpp
       include/ant/component/component_vtable.hpp
+      include/ant/relation/relation_bitset.hpp
+      include/ant/relation/relation_end.hpp
+      include/ant/relation/relation_index.hpp
+      include/ant/relation/relation_meta.hpp
+      include/ant/relation/relation_name.hpp
       include/ant/detail/changeset/change.hpp
       include/ant/detail/changeset/change_accumulator_consumer.hpp
       include/ant/detail/changeset/change_coalescer.hpp
@@ -62,6 +67,10 @@ target_sources(ant
       include/ant/detail/core/containers.hpp
       include/ant/detail/core/dynamic_bitset.hpp
       include/ant/detail/core/memory.hpp
+      include/ant/detail/relation/rel_member.hpp
+      include/ant/detail/relation/relation_index.hpp
+      include/ant/detail/relation/relation_meta.hpp
+      include/ant/detail/relation/relation_vtable.hpp
       include/ant/detail/core/type_indexer.hpp
       include/ant/detail/store/catalog.hpp
       include/ant/detail/store/entity_location.hpp
@@ -97,6 +106,7 @@ target_sources(ant
     src/detail/component/component_index.cpp
     src/detail/core/assert.cpp
     src/detail/core/memory.cpp
+    src/detail/relation/relation_index.cpp
     src/detail/store/catalog.cpp
     src/detail/store/entity_registry.cpp
     src/detail/store/env_registry.cpp

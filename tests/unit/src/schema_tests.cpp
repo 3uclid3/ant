@@ -47,7 +47,7 @@ TEST_CASE("schema::builder::define: override component options")
     using T = testing::component<42>;
 
     schema::builder builder;
-    builder.define<T>({.stride_per_block = 8});
+    builder.define_component<T>({.stride_per_block = 8});
 
     schema built_schema = builder.build();
 

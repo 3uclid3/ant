@@ -279,8 +279,8 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: single replacemen
     const auto first = creator.create_entity(parent_member{a});
     const auto untouched = creator.create_entity(parent_member{a});
     const auto last = creator.create_entity(parent_member{b});
-    changes.relation_one_end_changes.push_back({last, a, replace_parent});
-    changes.relation_one_end_changes.push_back({first, b, replace_parent});
+    changes.relation_one_end_changes.push_back({component_index_of<parent_member>(), last, a, replace_parent});
+    changes.relation_one_end_changes.push_back({component_index_of<parent_member>(), first, b, replace_parent});
     REQUIRE_FALSE(changes.empty());
 
     executor.execute(changes, accumulator);
@@ -299,7 +299,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection replac
     const auto d = storage.entities.create();
     const auto e = storage.entities.create();
     const auto owner = creator.create_entity(children_member{{a, b, c}});
-    changes.relation_many_end_changes.push_back({owner, {d, e}, {a, c}, replace_children});
+    changes.relation_many_end_changes.push_back({component_index_of<children_member>(), owner, {d, e}, {a, c}, replace_children});
     REQUIRE_FALSE(changes.empty());
 
     executor.execute(changes, accumulator);
@@ -318,9 +318,9 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: reparenting updat
     creator.link<parenthood, parent, child>(from, moving);
     creator.link<parenthood, parent, child>(from, staying);
     creator.link<parenthood, parent, child>(to, sibling);
-    changes.relation_one_end_changes.push_back({moving, to, replace_parent});
-    changes.relation_many_end_changes.push_back({from, {}, {moving}, replace_children});
-    changes.relation_many_end_changes.push_back({to, {moving}, {}, replace_children});
+    changes.relation_one_end_changes.push_back({component_index_of<parent_member>(), moving, to, replace_parent});
+    changes.relation_many_end_changes.push_back({component_index_of<children_member>(), from, {}, {moving}, replace_children});
+    changes.relation_many_end_changes.push_back({component_index_of<children_member>(), to, {moving}, {}, replace_children});
 
     executor.execute(changes, accumulator);
 
@@ -335,12 +335,12 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: replacement survi
     const auto b = storage.entities.create();
     const auto removed = creator.create_entity(parent_member{a});
     const auto owner = creator.create_entity(parent_member{a});
-    accumulator.emplace_destroy(removed);
     accumulator.emplace_attach<testing::component<0>>(owner);
     change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
     coalescer.consume(accumulator);
     changes = coalescer.coalesce();
-    changes.relation_one_end_changes.push_back({owner, b, replace_parent});
+    changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<parent_member>()});
+    changes.relation_one_end_changes.push_back({component_index_of<parent_member>(), owner, b, replace_parent});
 
     executor.execute(changes, accumulator);
 
@@ -359,12 +359,12 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection update
     const auto before = storage.entities.locate(owner);
     REQUIRE_NE(before.row, storage.entities.locate(removed).row);
 
-    accumulator.emplace_destroy(removed);
     accumulator.emplace_attach<testing::component<0>>(owner);
     change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
     coalescer.consume(accumulator);
     changes = coalescer.coalesce();
-    changes.relation_many_end_changes.push_back({owner, {a}, {b}, replace_children});
+    changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<children_member>()});
+    changes.relation_many_end_changes.push_back({component_index_of<children_member>(), owner, {a}, {b}, replace_children});
 
     executor.execute(changes, accumulator);
 
@@ -379,8 +379,8 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: distinct relation
     const auto new_parent = storage.entities.create();
     const auto new_mentor = storage.entities.create();
     const auto owner = creator.create_entity(parent_member{original}, mentor_member{original});
-    changes.relation_one_end_changes.push_back({owner, new_parent, replace_parent});
-    changes.relation_one_end_changes.push_back({owner, new_mentor, [](table& target, std::size_t row, entity partner) {
+    changes.relation_one_end_changes.push_back({component_index_of<parent_member>(), owner, new_parent, replace_parent});
+    changes.relation_one_end_changes.push_back({component_index_of<mentor_member>(), owner, new_mentor, [](table& target, std::size_t row, entity partner) {
                                                     target.at<mentor_member>(row).related = partner;
                                                 }});
 
@@ -401,7 +401,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: collection remova
     change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
     coalescer.consume(accumulator);
     changes = coalescer.coalesce();
-    changes.relation_many_end_changes.push_back({owner, {}, {removed}, replace_children});
+    changes.relation_many_end_changes.push_back({component_index_of<children_member>(), owner, {}, {removed}, replace_children});
 
     executor.execute(changes, accumulator);
 

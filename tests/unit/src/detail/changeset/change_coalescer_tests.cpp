@@ -6,12 +6,21 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
 #include <ant/change_accumulator.hpp>
+#include <ant/detail/relation/rel_member.hpp>
 #include <ant/detail/store/catalog.hpp>
 #include <ant/detail/store/entity_registry.hpp>
 
 #include "../store/entity_creator.hpp"
 
 namespace ant::detail { namespace {
+
+struct parent;
+struct child;
+struct parenthood : rel<one<parent>, many<child>>
+{};
+
+using parent_member = rel_member<parenthood, parent>;
+using children_member = rel_member<parenthood, child>;
 
 struct fixture
 {
@@ -21,6 +30,26 @@ struct fixture
     entity_creator _creator{_schema, _entity_registry, _catalog};
     change_coalescer _coalescer{_schema, _entity_registry, _catalog};
 };
+
+struct relation_fixture
+{
+    auto add_child() -> entity;
+
+    schema _schema{testing::make_schema<parenthood, testing::component<0>>()};
+    entity_registry registry;
+    catalog tables{_schema};
+    entity_creator creator{_schema, registry, tables};
+    change_coalescer coalescer{_schema, registry, tables};
+    change_accumulator accumulator{_schema};
+    const entity owner{creator.create_entity<0>(children_member{})};
+};
+
+auto relation_fixture::add_child() -> entity
+{
+    const entity e = creator.create_entity<0>(parent_member{});
+    creator.link<parenthood, parent, child>(owner, e);
+    return e;
+}
 
 TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: destroy entities")
 {
@@ -192,6 +221,59 @@ TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: unset prevent set env")
 
     REQUIRE_EQ(changes.unset_envs.size(), 1);
     CHECK_EQ(changes.unset_envs[0].meta, &_schema.meta_of<testing::component<0>>());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's parent membership")
+{
+    const entity survivor = add_child();
+    accumulator.emplace_destroy(owner);
+
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(changes.entities.front().entity, survivor);
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<parent_member>());
+    CHECK_EQ(changes.entities.front().new_table_index, tables.ensure_of(component_bitset_of<testing::component<0>>()));
+    CHECK(changes.relation_many_end_changes.empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroyed siblings share one removal plan while another child survives")
+{
+    const entity a = add_child();
+    const entity b = add_child();
+    add_child();
+    accumulator.emplace_destroy(a);
+    accumulator.emplace_destroy(b);
+
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    CHECK(changes.entities.empty());
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    const auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, owner);
+    CHECK_EQ(update.rel_member, component_index_of<children_member>());
+    CHECK(update.inserts.empty());
+    REQUIRE_EQ(update.removes.size(), 2);
+    CHECK(std::ranges::contains(update.removes, a));
+    CHECK(std::ranges::contains(update.removes, b));
+    CHECK(update.update != nullptr);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying both endpoints skips relationship updates")
+{
+    const entity e = add_child();
+    accumulator.emplace_destroy(owner);
+    accumulator.emplace_destroy(e);
+
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    CHECK_EQ(changes.destroy_entities.size(), 2);
+    CHECK(changes.entities.empty());
+    CHECK(changes.relation_one_end_changes.empty());
+    CHECK(changes.relation_many_end_changes.empty());
 }
 
 }} // namespace ant::detail

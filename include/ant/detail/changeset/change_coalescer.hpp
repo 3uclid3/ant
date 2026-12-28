@@ -34,8 +34,19 @@ private:
     auto consume_change(destroy_change& change) -> void;
     auto consume_change(attach_change& change) -> void;
     auto consume_change(detach_change& change) -> void;
+    auto consume_change(link_one_to_one_change& change) -> void;
+    auto consume_change(link_one_to_many_change& change) -> void;
+    auto consume_change(link_many_to_one_change& change) -> void;
+    auto consume_change(link_many_to_many_change& change) -> void;
+    auto consume_change(unlink_one_to_one_change& change) -> void;
+    auto consume_change(unlink_one_to_many_change& change) -> void;
+    auto consume_change(unlink_many_to_one_change& change) -> void;
+    auto consume_change(unlink_many_to_many_change& change) -> void;
     auto consume_change(set_change& change) -> void;
     auto consume_change(unset_change& change) -> void;
+
+    auto coalesce_destroy_entity_relations() -> void;
+    auto coalesce_entities() -> void;
 
     auto ensure_entity(entity entity) -> coalescing_entity&;
 

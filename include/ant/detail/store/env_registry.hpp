@@ -14,7 +14,7 @@ namespace ant::detail {
 class env_registry
 {
 public:
-    using size_type = schema::size_type;
+    using size_type = component_index;
 
 public:
     explicit env_registry(const schema& schema);
@@ -84,17 +84,15 @@ auto env_registry::get() noexcept -> T*
 template<typename T, typename... Args>
 auto env_registry::set(Args&&... args) -> T&
 {
-    const schema& sch = _schema.get();
-    set(make_component_construct<T>(sch, std::forward<Args>(args)...));
-
-    const component_meta& meta = sch.meta_of(component_index_of<T>());
+    const component_meta& meta = _schema.get().meta_of<T>();
+    set(make_component_construct<T>(meta, std::forward<Args>(args)...));
     return *static_cast<T*>(_dense[_sparse[meta.index]].ptr);
 }
 
 template<typename T>
 auto env_registry::unset() -> void
 {
-    unset(_schema.get().meta_of(component_index_of<T>()));
+    unset(_schema.get().meta_of<T>());
 }
 
 } // namespace ant::detail

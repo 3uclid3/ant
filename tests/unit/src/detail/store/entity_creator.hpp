@@ -75,7 +75,7 @@ requires(sizeof...(Cs) > 0 && sizeof...(Cs) == sizeof...(Args) && (std::converti
 {
     vector<component_construct> components;
     components.reserve(sizeof...(Cs));
-    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema, static_cast<std::size_t>(values))), ...);
+    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema.meta_of<testing::component<Cs>>(), static_cast<std::size_t>(values))), ...);
 
     const entity e = _entity_registry.create();
 
@@ -92,7 +92,7 @@ requires(sizeof...(Cs) > 1)
 {
     vector<component_construct> components;
     components.reserve(sizeof...(Cs));
-    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema, value)), ...);
+    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema.meta_of<testing::component<Cs>>(), value)), ...);
 
     const entity e = _entity_registry.create();
 
@@ -109,8 +109,8 @@ requires(sizeof...(Rel) > 0)
 {
     vector<component_construct> components;
     components.reserve(sizeof...(Cs) + sizeof...(Rel));
-    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema)), ...);
-    (components.emplace_back(make_component_construct<rel_member<Rel, Role>>(_schema, std::move(members))), ...);
+    (components.emplace_back(make_component_construct<testing::component<Cs>>(_schema.meta_of<testing::component<Cs>>())), ...);
+    (components.emplace_back(make_component_construct<rel_member<Rel, Role>>(_schema.meta_of<rel_member<Rel, Role>>(), std::move(members))), ...);
     std::ranges::sort(components, {}, [](const component_construct& component) { return component.meta->index; });
 
     const entity e = _entity_registry.create();

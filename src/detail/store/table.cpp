@@ -16,7 +16,7 @@ table::table(component_bitset components, const schema& schema)
 
     _components.for_each_set([&](std::size_t index) {
         _sparse_columns[index] = _columns.size();
-        _columns.emplace_back(schema.meta_of(index));
+        _columns.emplace_back(schema.component_meta_of(index));
     });
 }
 
