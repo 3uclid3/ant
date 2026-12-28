@@ -46,10 +46,14 @@ private:
     auto consume_change(unset_change& change) -> void;
 
     auto coalesce_destroy_entity_relations() -> void;
+    auto coalesce_one_to_one_relations() -> void;
     auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
     auto ensure_entity(entity entity) -> coalescing_entity&;
+
+    auto is_being_destroyed(entity entity) const noexcept -> bool;
+    auto is_being_destroyed(entity first, entity second) const noexcept -> bool;
 
 private:
     const schema& _schema;
@@ -58,6 +62,7 @@ private:
 
     coalesced_changes _changes;
     unordered_map<entity, coalescing_entity> _changing_entities;
+    vector<link_one_to_one_change> _link_one_to_one_changes;
 };
 
 } // namespace detail

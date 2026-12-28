@@ -1,5 +1,6 @@
 #include <ant/detail/changeset/change_coalescer.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 
 #include <ant/change_accumulator.hpp>
@@ -40,25 +41,27 @@ auto change_coalescer::coalesce() -> coalesced_changes
 
 auto change_coalescer::consume_change(destroy_change& change) -> void
 {
-    if (std::ranges::none_of(_changes.destroy_entities, [&change](const auto& coalesced_change) { return coalesced_change.entity == change.entity; }))
+    if (is_being_destroyed(change.entity))
     {
-        const entity_location location = _entity_registry.locate(change.entity);
-
-        coalesced_destroy_entity_change coalesced_change{.entity = change.entity, .logical_detach_components = {}};
-
-        if (location != entity_location::invalid)
-        {
-            coalesced_change.logical_detach_components = _catalog.at(location.table).components();
-        }
-
-        _changes.destroy_entities.emplace_back(std::move(coalesced_change));
-        _changing_entities.erase(change.entity); // destroy has priority, make sure we dont insert afterward
+        return;
     }
+
+    const entity_location location = _entity_registry.locate(change.entity);
+
+    coalesced_destroy_entity_change coalesced_change{.entity = change.entity, .logical_detach_components = {}};
+
+    if (location != entity_location::invalid)
+    {
+        coalesced_change.logical_detach_components = _catalog.at(location.table).components();
+    }
+
+    _changes.destroy_entities.emplace_back(std::move(coalesced_change));
+    _changing_entities.erase(change.entity); // destroy has priority, make sure we dont insert afterward
 }
 
 auto change_coalescer::consume_change(attach_change& change) -> void
 {
-    if (std::ranges::any_of(_changes.destroy_entities, [&change](const auto& coalesced_change) { return coalesced_change.entity == change.entity; }))
+    if (is_being_destroyed(change.entity))
     {
         return;
     }
@@ -80,7 +83,7 @@ auto change_coalescer::consume_change(attach_change& change) -> void
 
 auto change_coalescer::consume_change(detach_change& change) -> void
 {
-    if (std::ranges::any_of(_changes.destroy_entities, [&change](const auto& coalesced_change) { return coalesced_change.entity == change.entity; }))
+    if (is_being_destroyed(change.entity))
     {
         return;
     }
@@ -97,8 +100,20 @@ auto change_coalescer::consume_change(detach_change& change) -> void
     entity.detach_components.set_safe(change.meta->index);
 }
 
-auto change_coalescer::consume_change(link_one_to_one_change&) -> void
+auto change_coalescer::consume_change(link_one_to_one_change& change) -> void
 {
+    if (is_being_destroyed(change.first, change.second))
+    {
+        return;
+    }
+
+    if (std::ranges::any_of(_link_one_to_one_changes,
+                            [&change](const auto& l) { return l.relation == change.relation && l.first == change.first && l.second == change.second; }))
+    {
+        return;
+    }
+
+    _link_one_to_one_changes.push_back(change);
 }
 
 auto change_coalescer::consume_change(link_one_to_many_change&) -> void
@@ -220,8 +235,48 @@ auto change_coalescer::coalesce_destroy_entity_relations() -> void
     }
 }
 
+auto change_coalescer::coalesce_one_to_one_relations() -> void
+{
+    for (auto& change : _link_one_to_one_changes)
+    {
+        if (is_being_destroyed(change.first, change.second))
+        {
+            continue;
+        }
+
+        const auto loc_first = _entity_registry.locate(change.first);
+        const auto loc_second = _entity_registry.locate(change.second);
+
+        ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(change.relation->first.rel_member));
+        ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(change.relation->second.rel_member));
+
+        auto& changing_first = _changing_entities[change.first];
+        auto& changing_second = _changing_entities[change.second];
+
+        if (changing_first.attach_components.test(change.relation->first.rel_member)
+            || changing_second.attach_components.test(change.relation->second.rel_member))
+        {
+            continue;
+        }
+
+        changing_first.attach_components.set_safe(change.relation->first.rel_member);
+        changing_first.attach_component_ctors.emplace_back(change.relation->first.vtable.construct(
+            _schema.component_meta_of(change.relation->first.rel_member),
+            std::span{&change.second, 1}));
+
+        changing_second.attach_components.set_safe(change.relation->second.rel_member);
+        changing_second.attach_component_ctors.emplace_back(change.relation->second.vtable.construct(
+            _schema.component_meta_of(change.relation->second.rel_member),
+            std::span{&change.first, 1}));
+    }
+
+    _link_one_to_one_changes.clear();
+}
+
 auto change_coalescer::coalesce_relations() -> void
 {
+    coalesce_one_to_one_relations();
+
     std::erase_if(_changes.relation_many_end_changes, [this](const auto& change) {
         if (!change.inserts.empty())
         {
@@ -251,6 +306,11 @@ auto change_coalescer::coalesce_entities() -> void
 {
     for (auto&& [e, coalesce_e] : _changing_entities)
     {
+        if (coalesce_e.attach_components.none() && coalesce_e.detach_components.none())
+        {
+            continue;
+        }
+
         const auto loc = _entity_registry.locate(e);
 
         const component_bitset old_components = loc == entity_location::invalid ? component_bitset{} : _catalog.at(loc.table).components();
@@ -298,6 +358,16 @@ auto change_coalescer::ensure_entity(entity entity) -> coalescing_entity&
     }
 
     return it->second;
+}
+
+auto change_coalescer::is_being_destroyed(entity e) const noexcept -> bool
+{
+    return std::ranges::any_of(_changes.destroy_entities, [e](const auto& c) { return c.entity == e; });
+}
+
+auto change_coalescer::is_being_destroyed(entity first, entity second) const noexcept -> bool
+{
+    return std::ranges::any_of(_changes.destroy_entities, [first, second](const auto& c) { return c.entity == first || c.entity == second; });
 }
 
 } // namespace ant::detail

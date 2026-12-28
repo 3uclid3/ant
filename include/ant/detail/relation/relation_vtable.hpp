@@ -32,8 +32,8 @@ auto relation_end_vtable_of() -> relation_end_vtable
         return relation_end_vtable{
             .construct = [](const component_meta& meta, std::span<const entity> entities) -> component_construct {
                 return component_construct{
-                    .fn = [entities](void* ptr) -> void {
-                        new (ptr) rel_member<Rel, Role>{entities[0]};
+                    .fn = [partner = entities[0]](void* ptr) -> void {
+                        new (ptr) rel_member<Rel, Role>{partner};
                     },
                     .meta = &meta};
             },
