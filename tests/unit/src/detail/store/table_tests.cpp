@@ -14,6 +14,15 @@
 namespace ant::detail { namespace {
 
 template<std::size_t... Ids>
+auto make_table_schema(std::index_sequence<Ids...>) -> schema;
+
+template<std::size_t... Ids>
+constexpr auto make_table(const schema& schema, std::index_sequence<Ids...>) -> table;
+
+template<std::size_t Size>
+constexpr auto make_table(const schema& schema) -> table;
+
+template<std::size_t... Ids>
 auto make_table_schema(std::index_sequence<Ids...>) -> schema
 {
     schema::builder builder;
