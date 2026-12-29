@@ -3,17 +3,17 @@
 #include <ant/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
 
-#include "testing/scene_storage.hpp"
+#include "testing/scene_store.hpp"
 
 namespace ant::detail {
 
 template<typename Scene>
-struct coalescer_fixture : scene_storage<Scene>
+struct coalescer_fixture : scene_store<Scene>
 {
     auto coalesce() -> coalesced_changes;
 
-    change_accumulator accumulator{this->types};
-    change_coalescer coalescer{this->types, this->registry, this->tables};
+    change_accumulator accumulator{this->storage.schema};
+    change_coalescer coalescer{this->storage.schema, this->storage.entities, this->storage.catalog};
 };
 
 template<typename Scene>

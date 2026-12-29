@@ -1,76 +1,61 @@
 #include <ant/detail/query/query_cursor.hpp>
 #include <doctest/doctest.h>
 
+#include <array>
+
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/component/component_bitset.hpp>
-#include <ant/detail/store/catalog.hpp>
+
+#include "testing/scene_store.hpp"
 
 namespace ant::detail { namespace {
 
-struct fixture
+using two_tables = testing::scene<R"(
+    entity first 0
+    entity second 1
+)">;
+
+TEST_CASE("query_cursor: valid")
 {
-    fixture()
-    {
-        _table_idx0 = _catalog.ensure_of(component_bitset_of<testing::component<0>>());
-        _table_idx1 = _catalog.ensure_of(component_bitset_of<testing::component<1>>());
-    }
+    auto [storage, entities] = scene_store<testing::scene<"entity first 0">>{};
 
-    auto table0() -> table&
-    {
-        return _catalog.at(_table_idx0);
-    }
-
-    auto table1() -> table&
-    {
-        return _catalog.at(_table_idx1);
-    }
-
-    schema _schema{testing::make_indexed_schema<16>()};
-    catalog _catalog{_schema};
-
-    std::size_t _table_idx0{};
-    std::size_t _table_idx1{};
-};
-
-TEST_CASE_FIXTURE(fixture, "query_cursor: valid")
-{
-    table0().insert(entity{1});
-
-    std::vector<detail::table*> tables{&table0()};
+    std::array tables{&storage.catalog.at(0)};
     query_cursor cursor{tables, 0, 0};
 
     CHECK(cursor.is_valid());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor: invalid")
+TEST_CASE("query_cursor: invalid")
 {
     query_cursor cursor;
 
     CHECK_FALSE(cursor.is_valid());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::ctor: positions at the selected entity")
+TEST_CASE("query_cursor::ctor: positions at the selected entity")
 {
-    table0().insert(entity{1});
-    table1().insert(entity{2});
-    table1().insert(entity{3});
+    using scene = testing::scene<R"(
+        entity first 0
+        entity second 1
+        entity selected 1
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
-    std::vector<detail::table*> tables{&table0(), &table1()};
-    query_cursor cursor{tables, entity{3}};
+    std::array tables{&storage.catalog.at(0), &storage.catalog.at(1)};
+    query_cursor cursor{tables, entities.selected};
 
     REQUIRE(cursor.is_valid());
     CHECK_EQ(cursor.table_index(), 1);
     CHECK_EQ(cursor.row_index(), 1);
-    CHECK_EQ(cursor.entity(), entity{3});
+    CHECK_EQ(cursor.entity(), entities.selected);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::ctor: positions at end when the entity is absent")
+TEST_CASE("query_cursor::ctor: positions at end when the entity is absent")
 {
-    table0().insert(entity{1});
-    table1().insert(entity{2});
+    auto [storage, entities] = scene_store<two_tables>{};
 
-    std::vector<detail::table*> tables{&table0(), &table1()};
+    std::array tables{&storage.catalog.at(0), &storage.catalog.at(1)};
     query_cursor cursor{tables, entity{999}};
     query_cursor end{tables, tables.size(), 0};
 
@@ -78,31 +63,33 @@ TEST_CASE_FIXTURE(fixture, "query_cursor::ctor: positions at end when the entity
     CHECK_EQ(cursor, end);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: returns false when empty")
+TEST_CASE("query_cursor::advance: returns false when empty")
 {
-    std::vector<detail::table*> tables{};
+    std::array<table*, 0> tables{};
     query_cursor cursor{tables, 0, 0};
 
     CHECK_FALSE(cursor.advance());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: returns true when not empty")
+TEST_CASE("query_cursor::advance: returns true when not empty")
 {
-    table0().insert(entity{0});
-    table1().insert(entity{1});
+    auto [storage, entities] = scene_store<two_tables>{};
 
-    std::vector<detail::table*> tables{&table0(), &table1()};
+    std::array tables{&storage.catalog.at(0), &storage.catalog.at(1)};
     query_cursor cursor{tables, 0, 0};
 
     CHECK(cursor.advance());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: cursor moves within same table")
+TEST_CASE("query_cursor::advance: cursor moves within same table")
 {
-    table0().insert(entity{0});
-    table0().insert(entity{1});
+    using scene = testing::scene<R"(
+        entity first 0
+        entity second 0
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
-    std::vector<detail::table*> tables{&table0()};
+    std::array tables{&storage.catalog.at(0)};
     query_cursor cursor{tables, 0, 0};
 
     REQUIRE(cursor.advance());
@@ -110,12 +97,11 @@ TEST_CASE_FIXTURE(fixture, "query_cursor::advance: cursor moves within same tabl
     CHECK_EQ(cursor.row_index(), 1);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: cursor moves to next table")
+TEST_CASE("query_cursor::advance: cursor moves to next table")
 {
-    table0().insert(entity{0});
-    table1().insert(entity{1});
+    auto [storage, entities] = scene_store<two_tables>{};
 
-    std::vector<detail::table*> tables{&table0(), &table1()};
+    std::array tables{&storage.catalog.at(0), &storage.catalog.at(1)};
     query_cursor cursor{tables, 0, 0};
 
     REQUIRE(cursor.advance());
@@ -123,11 +109,11 @@ TEST_CASE_FIXTURE(fixture, "query_cursor::advance: cursor moves to next table")
     CHECK_EQ(cursor.row_index(), 0);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: returns false and cursor at end after last row")
+TEST_CASE("query_cursor::advance: returns false and cursor at end after last row")
 {
-    table0().insert(entity{0});
+    auto [storage, entities] = scene_store<testing::scene<"entity first 0">>{};
 
-    std::vector<detail::table*> tables{&table0()};
+    std::array tables{&storage.catalog.at(0)};
     query_cursor cursor{tables, 0, 0};
 
     CHECK_FALSE(cursor.advance());
@@ -136,14 +122,17 @@ TEST_CASE_FIXTURE(fixture, "query_cursor::advance: returns false and cursor at e
     CHECK_FALSE(cursor.is_valid());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::advance: skips empty intermediate table")
+TEST_CASE("query_cursor::advance: skips empty intermediate table")
 {
-    table0().insert(entity{0});
-    // table1 is empty
-    table& table2 = _catalog.at(_catalog.ensure_of(component_bitset_of<testing::component<2>>()));
-    table2.insert(entity{2});
+    using scene = testing::scene<R"(
+        component 1
+        entity first 0
+        entity last 2
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
+    const auto empty = storage.catalog.ensure_of(component_bitset_of<testing::component<1>>());
 
-    std::vector<detail::table*> tables{&table0(), &table1(), &table2};
+    std::array tables{&storage.catalog.at(0), &storage.catalog.at(empty), &storage.catalog.at(1)};
     query_cursor cursor{tables, 0, 0};
 
     REQUIRE(cursor.advance());
@@ -151,24 +140,28 @@ TEST_CASE_FIXTURE(fixture, "query_cursor::advance: skips empty intermediate tabl
     CHECK_EQ(cursor.row_index(), 0);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::entity: returns entity at current row")
+TEST_CASE("query_cursor::entity: returns entity at current row")
 {
-    table0().insert(entity{42});
+    using scene = testing::scene<R"(
+        entity first 0
+        entity selected 0
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
-    std::vector<detail::table*> tables{&table0()};
-    query_cursor cursor{tables, 0, 0};
+    std::array tables{&storage.catalog.at(0)};
+    query_cursor cursor{tables, 0, 1};
 
-    CHECK_EQ(cursor.entity(), entity{42});
+    CHECK_EQ(cursor.entity(), entities.selected);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_cursor::table: returns table at current row")
+TEST_CASE("query_cursor::table: returns table at current row")
 {
-    table0().insert(entity{1});
+    auto [storage, entities] = scene_store<testing::scene<"entity first 0">>{};
 
-    std::vector<detail::table*> tables{&table0()};
+    std::array tables{&storage.catalog.at(0)};
     query_cursor cursor{tables, 0, 0};
 
-    CHECK_EQ(&cursor.table(), &table0());
+    CHECK_EQ(&cursor.table(), &storage.catalog.at(0));
 }
 
 }} // namespace ant::detail

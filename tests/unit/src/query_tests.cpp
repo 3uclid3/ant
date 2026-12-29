@@ -1,364 +1,399 @@
 #include <ant/query.hpp>
 #include <doctest/doctest.h>
 
+#include <iterator>
 #include <type_traits>
 #include <utility>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/detail/query/compiled_query.hpp>
-#include <ant/detail/store/catalog.hpp>
-#include <ant/detail/store/entity_registry.hpp>
 
-#include "detail/store/entity_creator.hpp"
+#include "testing/scene_backend.hpp"
+#include "testing/scene_store.hpp"
 
-namespace ant { namespace detail { namespace {
+namespace ant::detail { namespace {
 
-struct parent;
-struct child;
-struct iterator_relation : rel<one<parent>, many<child>>
-{};
-struct nested_relation : rel<one<parent>, many<child>>
-{};
+constexpr testing::scene_text relations{R"(
+    relation iterator_relation one:parent many:child
+    relation nested_relation one:parent many:child
+)"};
 
-struct fixture
+using definitions = testing::scene<relations>;
+using parent = definitions::role<"parent">;
+using child = definitions::role<"child">;
+using iterator_relation = definitions::relation<"iterator_relation">;
+using nested_relation = definitions::relation<"nested_relation">;
+
+template<testing::scene_text Text>
+using query_scene = testing::scene<relations + Text>;
+
+TEST_CASE("query: supports multiple excluded component types")
 {
-    using parent_member = rel_member<iterator_relation, parent>;
-    using child_member = rel_member<iterator_relation, child>;
-    using nested_parent_member = rel_member<nested_relation, parent>;
-    using nested_child_member = rel_member<nested_relation, child>;
-
-    schema _schema{[]<std::size_t... I>(std::index_sequence<I...>) {
-        return testing::make_schema<testing::component<I>..., iterator_relation, nested_relation>();
-    }(std::make_index_sequence<16>{})};
-    detail::entity_registry _entity_registry;
-    detail::catalog _catalog{_schema};
-    entity_creator _creator{_schema, _entity_registry, _catalog};
-};
-
-TEST_CASE_FIXTURE(fixture, "query: supports multiple excluded component types")
-{
-    const entity e0 = _creator.create_entity<0>();
-    const entity e1 = _creator.create_entity<0, 2>();
-    const entity e2 = _creator.create_entity<0, 3>();
-    const entity e3 = _creator.create_entity<0, 2, 3>();
+    using scene = testing::scene<R"(
+        entity e0 0
+        entity e1 0 2
+        entity e2 0 3
+        entity e3 0 2 3
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, exclude<testing::component<2>, testing::component<3>>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    CHECK(query.row(e0).has_value());
-    CHECK_FALSE(query.row(e1).has_value());
-    CHECK_FALSE(query.row(e2).has_value());
-    CHECK_FALSE(query.row(e3).has_value());
+    CHECK(query.row(entities.e0).has_value());
+    CHECK_FALSE(query.row(entities.e1).has_value());
+    CHECK_FALSE(query.row(entities.e2).has_value());
+    CHECK_FALSE(query.row(entities.e3).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::row: returns nullopt for non-matching entities")
+TEST_CASE("query::row: returns nullopt for non-matching entities")
 {
-    const entity e0 = _creator.create_entity<0, 1>();
-    const entity e1 = _creator.create_entity<1>();
+    using scene = testing::scene<R"(
+        entity e0 0 1
+        entity e1 1
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, testing::component<1>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    CHECK(query.row(e0).has_value());
-    CHECK_FALSE(query.row(e1).has_value());
+    CHECK(query.row(entities.e0).has_value());
+    CHECK_FALSE(query.row(entities.e1).has_value());
     CHECK_FALSE(query.row(entity{999}).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::begin: equals end when all matching tables are empty")
+TEST_CASE("query::begin: equals end when all matching tables are empty")
 {
-    _catalog.ensure_of(component_bitset_of<testing::component<0>>());
+    auto [storage, entities] = scene_store<testing::scene<"component 0">>{};
+    storage.catalog.ensure_of(component_bitset_of<testing::component<0>>());
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
     CHECK_EQ(query.begin(), query.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::begin: skips leading empty tables")
+TEST_CASE("query::begin: skips leading empty tables")
 {
-    // first table matching the query is empty
-    _catalog.ensure_of(component_bitset_of<testing::component<0>>());
-
-    // second table matching the query has one entity
-    const entity e0 = _creator.create_entity<0, 1>();
+    auto [storage, entities] = scene_store<testing::scene<"component 0 1">>{};
+    storage.catalog.ensure_of(component_bitset_of<testing::component<0>>());
+    const auto added = testing::scene<"entity e0 0 1">::setup(scene_backend{storage.schema, storage.entities, storage.catalog});
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
     REQUIRE_NE(query.begin(), query.end());
-    CHECK_EQ((*query.begin()).entity(), e0);
+    CHECK_EQ((*query.begin()).entity(), added.e0);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: postfix increment returns previous iterator")
+TEST_CASE("query::iterator: postfix increment returns previous iterator")
 {
-    const entity e = _creator.create_entity<0>();
+    auto [storage, entities] = scene_store<testing::scene<"entity e 0">>{};
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     auto it = q.begin();
     REQUIRE_NE(it, q.end());
 
     auto previous = it++;
-    CHECK_EQ((*previous).entity(), e);
+    CHECK_EQ((*previous).entity(), entities.e);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: postfix increment advances the iterator")
+TEST_CASE("query::iterator: postfix increment advances the iterator")
 {
-    const entity e = _creator.create_entity<0>();
+    auto [storage, entities] = scene_store<testing::scene<"entity e 0">>{};
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     auto it = q.begin();
     REQUIRE_NE(it, q.end());
-    REQUIRE_EQ((*it).entity(), e);
+    REQUIRE_EQ((*it).entity(), entities.e);
 
     it++;
     CHECK_EQ(it, q.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::begin: skips roots failing required joins")
+TEST_CASE("query::begin: skips roots failing required joins")
 {
-    const auto failing = _creator.create_entity<0>(parent_member{});
-    const auto matching = _creator.create_entity<0>(parent_member{});
-    const auto child_without_required_component = _creator.create_entity<2>(child_member{});
-    const auto matching_child = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity failing 0
+        entity matching 0
+        entity child_without_required_component 2
+        entity matching_child 1
 
-    _creator.link<iterator_relation, parent, child>(failing, child_without_required_component);
-    _creator.link<iterator_relation, parent, child>(matching, matching_child);
+        link iterator_relation failing child_without_required_component
+        link iterator_relation matching matching_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     REQUIRE_NE(q.begin(), q.end());
-    CHECK_EQ((*q.begin()).entity(), matching);
+    CHECK_EQ((*q.begin()).entity(), entities.matching);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins within a table")
+TEST_CASE("query::iterator: skips roots failing required joins within a table")
 {
-    const auto first = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<0>(parent_member{});
-    const auto second = _creator.create_entity<0>(parent_member{});
-    const auto first_child = _creator.create_entity<1>(child_member{});
-    const auto failing_child = _creator.create_entity<2>(child_member{});
-    const auto second_child = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity first 0
+        entity failing 0
+        entity second 0
+        entity first_child 1
+        entity failing_child 2
+        entity second_child 1
 
-    _creator.link<iterator_relation, parent, child>(first, first_child);
-    _creator.link<iterator_relation, parent, child>(failing, failing_child);
-    _creator.link<iterator_relation, parent, child>(second, second_child);
+        link iterator_relation first first_child
+        link iterator_relation failing failing_child
+        link iterator_relation second second_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     auto it = q.begin();
     REQUIRE_NE(it, q.end());
-    REQUIRE_EQ((*it).entity(), first);
+    REQUIRE_EQ((*it).entity(), entities.first);
 
     ++it;
     REQUIRE_NE(it, q.end());
-    CHECK_EQ((*it).entity(), second);
+    CHECK_EQ((*it).entity(), entities.second);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins across tables")
+TEST_CASE("query::iterator: skips roots failing required joins across tables")
 {
-    const auto first = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<0, 2>(parent_member{});
-    const auto second = _creator.create_entity<0, 2>(parent_member{});
-    const auto first_child = _creator.create_entity<1>(child_member{});
-    const auto failing_child = _creator.create_entity<2>(child_member{});
-    const auto second_child = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity first 0
+        entity failing 0 2
+        entity second 0 2
+        entity first_child 1
+        entity failing_child 2
+        entity second_child 1
 
-    _creator.link<iterator_relation, parent, child>(first, first_child);
-    _creator.link<iterator_relation, parent, child>(failing, failing_child);
-    _creator.link<iterator_relation, parent, child>(second, second_child);
+        link iterator_relation first first_child
+        link iterator_relation failing failing_child
+        link iterator_relation second second_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     auto it = q.begin();
     REQUIRE_NE(it, q.end());
-    REQUIRE_EQ((*it).entity(), first);
+    REQUIRE_EQ((*it).entity(), entities.first);
 
     ++it;
     REQUIRE_NE(it, q.end());
-    CHECK_EQ((*it).entity(), second);
+    CHECK_EQ((*it).entity(), entities.second);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: reaches end after skipping trailing failed joins")
+TEST_CASE("query::iterator: reaches end after skipping trailing failed joins")
 {
-    const auto matching = _creator.create_entity<0>(parent_member{});
-    const auto trailing = _creator.create_entity<0, 2>(parent_member{});
-    const auto matching_child = _creator.create_entity<1>(child_member{});
-    const auto trailing_child = _creator.create_entity<2>(child_member{});
+    using scene = query_scene<R"(
+        entity matching 0
+        entity trailing 0 2
+        entity matching_child 1
+        entity trailing_child 2
 
-    _creator.link<iterator_relation, parent, child>(matching, matching_child);
-    _creator.link<iterator_relation, parent, child>(trailing, trailing_child);
+        link iterator_relation matching matching_child
+        link iterator_relation trailing trailing_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     auto it = q.begin();
     REQUIRE_NE(it, q.end());
-    REQUIRE_EQ((*it).entity(), matching);
+    REQUIRE_EQ((*it).entity(), entities.matching);
 
     ++it;
     CHECK_EQ(it, q.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::iterator: std::distance counts only roots satisfying required joins")
+TEST_CASE("query::iterator: std::distance counts only roots satisfying required joins")
 {
-    const auto first = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<0>(parent_member{});
-    const auto second = _creator.create_entity<0, 2>(parent_member{});
-    const auto first_child = _creator.create_entity<1>(child_member{});
-    const auto failing_child = _creator.create_entity<2>(child_member{});
-    const auto second_child = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity first 0
+        entity failing 0
+        entity second 0 2
+        entity first_child 1
+        entity failing_child 2
+        entity second_child 1
 
-    _creator.link<iterator_relation, parent, child>(first, first_child);
-    _creator.link<iterator_relation, parent, child>(failing, failing_child);
-    _creator.link<iterator_relation, parent, child>(second, second_child);
+        link iterator_relation first first_child
+        link iterator_relation failing failing_child
+        link iterator_relation second second_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     CHECK_EQ(std::distance(q.begin(), q.end()), 2);
 }
 
-TEST_CASE_FIXTURE(fixture, "query::begin: equals end when every root fails required joins")
+TEST_CASE("query::begin: equals end when every root fails required joins")
 {
-    const auto failing = _creator.create_entity<0>(parent_member{});
-    const auto failing_extra = _creator.create_entity<0, 2>(parent_member{});
-    const auto failing_child = _creator.create_entity<2>(child_member{});
-    const auto failing_extra_child = _creator.create_entity<2>(child_member{});
+    using scene = query_scene<R"(
+        component 1
+        entity failing 0
+        entity failing_extra 0 2
+        entity failing_child 2
+        entity failing_extra_child 2
 
-    _creator.link<iterator_relation, parent, child>(failing, failing_child);
-    _creator.link<iterator_relation, parent, child>(failing_extra, failing_extra_child);
+        link iterator_relation failing failing_child
+        link iterator_relation failing_extra failing_extra_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
     CHECK_EQ(q.begin(), q.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::row: rejects roots failing required joins")
+TEST_CASE("query::row: rejects roots failing required joins")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<2>(child_member{});
+    using scene = query_scene<R"(
+        component 1
+        entity root 0
+        entity related 2
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
-    CHECK_FALSE(q.row(root).has_value());
+    CHECK_FALSE(q.row(entities.root).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query::row: accepts roots satisfying required joins")
+TEST_CASE("query::row: accepts roots satisfying required joins")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
 
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
-    CHECK_EQ(row->entity(), root);
+    CHECK_EQ(row->entity(), entities.root);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::join one: returns the specifically linked entity")
+TEST_CASE("query_row::join one: returns the specifically linked entity")
 {
-    const auto other_parent = _creator.create_entity<0>(parent_member{});
-    const auto linked_parent = _creator.create_entity<0>(parent_member{});
-    const auto other_child = _creator.create_entity<1>(child_member{});
-    const auto linked_child = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity other_parent 0
+        entity linked_parent 0
+        entity other_child 1
+        entity linked_child 1
 
-    _creator.link<iterator_relation, parent, child>(other_parent, other_child);
-    _creator.link<iterator_relation, parent, child>(linked_parent, linked_child);
+        link iterator_relation other_parent other_child
+        link iterator_relation linked_parent linked_child
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<1>, join<iterator_relation, parent, testing::component<0>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(linked_child);
+    auto row = q.row(entities.linked_child);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, parent>();
-    CHECK_EQ(joined.entity(), linked_parent);
+    CHECK_EQ(joined.entity(), entities.linked_parent);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::join one: component access writes through to the linked entity")
+TEST_CASE("query_row::join one: component access writes through to the linked entity")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<1>, join<iterator_relation, parent, testing::component<0>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(related);
+    auto row = q.row(entities.related);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, parent>();
     joined.get<testing::component<0>>().value = 42;
 
-    const auto location = _entity_registry.locate(root);
-    CHECK_EQ(_catalog.at(location.table).at<testing::component<0>>(location.row).value, 42);
+    const auto location = storage.entities.locate(entities.root);
+    CHECK_EQ(storage.catalog.at(location.table).at<testing::component<0>>(location.row).value, 42);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips related entities missing required components")
+TEST_CASE("query_rows::begin: skips related entities missing required components")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<2>(child_member{});
-    const auto matching = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing 2
+        entity matching 1
 
-    _creator.link<iterator_relation, parent, child>(root, failing);
-    _creator.link<iterator_relation, parent, child>(root, matching);
+        link iterator_relation root failing
+        link iterator_relation root matching
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
     REQUIRE_NE(joined.begin(), joined.end());
-    CHECK_EQ((*joined.begin()).entity(), matching);
+    CHECK_EQ((*joined.begin()).entity(), entities.matching);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: advances past related entities with excluded components")
+TEST_CASE("query_rows::iterator: advances past related entities with excluded components")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto first = _creator.create_entity<1>(child_member{});
-    const auto excluded = _creator.create_entity<1, 2>(child_member{});
-    const auto second = _creator.create_entity<1, 3>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity first 1
+        entity excluded 1 2
+        entity second 1 3
 
-    _creator.link<iterator_relation, parent, child>(root, first);
-    _creator.link<iterator_relation, parent, child>(root, excluded);
-    _creator.link<iterator_relation, parent, child>(root, second);
+        link iterator_relation root first
+        link iterator_relation root excluded
+        link iterator_relation root second
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, exclude<testing::component<2>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
@@ -369,22 +404,25 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: advances past related entities
     ++it;
     REQUIRE_NE(it, joined.end());
     CHECK_NE((*it).entity(), previous);
-    CHECK(((*it).entity() == first || (*it).entity() == second));
+    CHECK(((*it).entity() == entities.first || (*it).entity() == entities.second));
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: reaches end after trailing nonmatches")
+TEST_CASE("query_rows::iterator: reaches end after trailing nonmatches")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto matching = _creator.create_entity<1>(child_member{});
-    const auto trailing = _creator.create_entity<2>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity matching 1
+        entity trailing 2
 
-    _creator.link<iterator_relation, parent, child>(root, matching);
-    _creator.link<iterator_relation, parent, child>(root, trailing);
+        link iterator_relation root matching
+        link iterator_relation root trailing
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
@@ -395,17 +433,20 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: reaches end after trailing non
     CHECK_EQ(it, joined.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment returns the previous iterator")
+TEST_CASE("query_rows::iterator: postfix increment returns the previous iterator")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
@@ -413,20 +454,23 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment returns the 
     REQUIRE_NE(it, joined.end());
 
     auto previous = it++;
-    CHECK_EQ((*previous).entity(), related);
+    CHECK_EQ((*previous).entity(), entities.related);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment advances the iterator")
+TEST_CASE("query_rows::iterator: postfix increment advances the iterator")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
@@ -437,116 +481,134 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment advances the
     CHECK_EQ(it, joined.end());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: std::distance counts only matching related entities")
+TEST_CASE("query_rows::iterator: std::distance counts only matching related entities")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto first = _creator.create_entity<1>(child_member{});
-    const auto failing = _creator.create_entity<2>(child_member{});
-    const auto second = _creator.create_entity<1, 3>(child_member{});
-    const auto other_root = _creator.create_entity<0>(parent_member{});
-    const auto unrelated = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity first 1
+        entity failing 2
+        entity second 1 3
+        entity other_root 0
+        entity unrelated 1
 
-    _creator.link<iterator_relation, parent, child>(root, first);
-    _creator.link<iterator_relation, parent, child>(root, failing);
-    _creator.link<iterator_relation, parent, child>(root, second);
-    _creator.link<iterator_relation, parent, child>(other_root, unrelated);
+        link iterator_relation root first
+        link iterator_relation root failing
+        link iterator_relation root second
+        link iterator_relation other_root unrelated
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
     CHECK_EQ(std::distance(joined.begin(), joined.end()), 2);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::row: returns a matching related entity")
+TEST_CASE("query_rows::row: returns a matching related entity")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
-    auto found = joined.row(related);
+    auto found = joined.row(entities.related);
     REQUIRE(found.has_value());
-    CHECK_EQ(found->entity(), related);
+    CHECK_EQ(found->entity(), entities.related);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an unrelated matching entity")
+TEST_CASE("query_rows::row: rejects an unrelated matching entity")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto other_root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
-    const auto unrelated = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity other_root 0
+        entity related 1
+        entity unrelated 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
-    _creator.link<iterator_relation, parent, child>(other_root, unrelated);
+        link iterator_relation root related
+        link iterator_relation other_root unrelated
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
-    CHECK_FALSE(joined.row(unrelated).has_value());
+    CHECK_FALSE(joined.row(entities.unrelated).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a related entity missing required components")
+TEST_CASE("query_rows::row: rejects a related entity missing required components")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto matching = _creator.create_entity<1>(child_member{});
-    const auto failing = _creator.create_entity<2>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity matching 1
+        entity failing 2
 
-    _creator.link<iterator_relation, parent, child>(root, matching);
-    _creator.link<iterator_relation, parent, child>(root, failing);
+        link iterator_relation root matching
+        link iterator_relation root failing
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
-    CHECK_FALSE(joined.row(failing).has_value());
+    CHECK_FALSE(joined.row(entities.failing).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an absent entity")
+TEST_CASE("query_rows::row: rejects an absent entity")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
     CHECK_FALSE(joined.row(entity{999}).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::iterator: component access uses the selected child table's columns")
+TEST_CASE("query_rows::iterator: component access uses the selected child table's columns")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1, 2>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1 2
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, testing::component<2>*>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
@@ -556,185 +618,206 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: component access uses the sele
     CHECK_EQ(optional->value, 2);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips a child whose nested join fails")
+TEST_CASE("query_rows::begin: skips a child whose nested join fails")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<1>(child_member{}, nested_parent_member{});
-    const auto matching = _creator.create_entity<1>(child_member{}, nested_parent_member{});
-    const auto failing_leaf = _creator.create_entity<3>(nested_child_member{});
-    const auto matching_leaf = _creator.create_entity<2>(nested_child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing 1
+        entity matching 1
+        entity failing_leaf 3
+        entity matching_leaf 2
 
-    _creator.link<iterator_relation, parent, child>(root, failing);
-    _creator.link<iterator_relation, parent, child>(root, matching);
-    _creator.link<nested_relation, parent, child>(failing, failing_leaf);
-    _creator.link<nested_relation, parent, child>(matching, matching_leaf);
+        link iterator_relation root failing
+        link iterator_relation root matching
+        link nested_relation failing failing_leaf
+        link nested_relation matching matching_leaf
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, join<nested_relation, child, testing::component<2>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
     REQUIRE_NE(joined.begin(), joined.end());
-    CHECK_EQ((*joined.begin()).entity(), matching);
+    CHECK_EQ((*joined.begin()).entity(), entities.matching);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a child whose nested join fails")
+TEST_CASE("query_rows::row: rejects a child whose nested join fails")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto failing = _creator.create_entity<1>(child_member{}, nested_parent_member{});
-    const auto matching = _creator.create_entity<1>(child_member{}, nested_parent_member{});
-    const auto failing_leaf = _creator.create_entity<3>(nested_child_member{});
-    const auto matching_leaf = _creator.create_entity<2>(nested_child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing 1
+        entity matching 1
+        entity failing_leaf 3
+        entity matching_leaf 2
 
-    _creator.link<iterator_relation, parent, child>(root, failing);
-    _creator.link<iterator_relation, parent, child>(root, matching);
-    _creator.link<nested_relation, parent, child>(failing, failing_leaf);
-    _creator.link<nested_relation, parent, child>(matching, matching_leaf);
+        link iterator_relation root failing
+        link iterator_relation root matching
+        link nested_relation failing failing_leaf
+        link nested_relation matching matching_leaf
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, join<nested_relation, child, testing::component<2>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
-    CHECK_FALSE(joined.row(failing).has_value());
+    CHECK_FALSE(joined.row(entities.failing).has_value());
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::join: traverses nested many joins")
+TEST_CASE("query_row::join: traverses nested many joins")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{}, nested_parent_member{});
-    const auto leaf = _creator.create_entity<2>(nested_child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
+        entity leaf 2
 
-    _creator.link<iterator_relation, parent, child>(root, related);
-    _creator.link<nested_relation, parent, child>(related, leaf);
+        link iterator_relation root related
+        link nested_relation related leaf
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, join<nested_relation, child, testing::component<2>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto children = row->join<iterator_relation, child>();
     auto child_row = *children.begin();
     auto leaves = child_row.join<nested_relation, child>();
     REQUIRE_NE(leaves.begin(), leaves.end());
-    CHECK_EQ((*leaves.begin()).entity(), leaf);
+    CHECK_EQ((*leaves.begin()).entity(), entities.leaf);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::join: traverses a single join nested inside a many join")
+TEST_CASE("query_row::join: traverses a single join nested inside a many join")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, join<iterator_relation, parent, testing::component<0>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(root);
+    auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto children = row->join<iterator_relation, child>();
     auto child_row = *children.begin();
     auto parent_row = child_row.join<iterator_relation, parent>();
-    CHECK_EQ(parent_row.entity(), root);
+    CHECK_EQ(parent_row.entity(), entities.root);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::join: traverses a many join nested inside a single join")
+TEST_CASE("query_row::join: traverses a many join nested inside a single join")
 {
-    const auto root = _creator.create_entity<0>(parent_member{});
-    const auto related = _creator.create_entity<1>(child_member{});
+    using scene = query_scene<R"(
+        entity root 0
+        entity related 1
 
-    _creator.link<iterator_relation, parent, child>(root, related);
+        link iterator_relation root related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<1>, join<iterator_relation, parent, testing::component<0>, join<iterator_relation, child, testing::component<1>>>>;
-    compiled_query<signature> compiled{_catalog};
+    compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
-    auto row = q.row(related);
+    auto row = q.row(entities.related);
     REQUIRE(row.has_value());
 
     auto parent_row = row->join<iterator_relation, parent>();
     auto children = parent_row.join<iterator_relation, child>();
     REQUIRE_NE(children.begin(), children.end());
-    CHECK_EQ((*children.begin()).entity(), related);
+    CHECK_EQ((*children.begin()).entity(), entities.related);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row: has and get optional stay consistent")
+TEST_CASE("query_row: has and get optional stay consistent")
 {
-    const entity e0 = _creator.create_entity<0>();
-    const entity e1 = _creator.create_entity<0, 3>();
+    using scene = testing::scene<R"(
+        entity e0 0
+        entity e1 0 3
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, const testing::component<3>*>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row01 = query.row(e0);
+    auto row01 = query.row(entities.e0);
     REQUIRE(row01.has_value());
 
     CHECK_FALSE(row01->has<testing::component<3>>());
     CHECK_EQ(row01->get<testing::component<3>>(), nullptr);
 
-    auto row02 = query.row(e1);
+    auto row02 = query.row(entities.e1);
     REQUIRE(row02.has_value());
 
     REQUIRE(row02->has<testing::component<3>>());
     CHECK_EQ(std::as_const(row02)->get<testing::component<3>>()->value, 3);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::get: mutable access writes through")
+TEST_CASE("query_row::get: mutable access writes through")
 {
-    const entity e0 = _creator.create_entity<0>();
+    auto [storage, entities] = scene_store<testing::scene<"entity e0 0">>{};
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row = query.row(e0);
+    auto row = query.row(entities.e0);
     REQUIRE(row.has_value());
     row->get<testing::component<0>>().value = 42;
 
-    auto updated_row = query.row(e0);
+    auto updated_row = query.row(entities.e0);
     REQUIRE(updated_row.has_value());
     CHECK_EQ(updated_row->get<testing::component<0>>().value, 42);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::get optional mutable: writes through pointer")
+TEST_CASE("query_row::get optional mutable: writes through pointer")
 {
-    const entity e0 = _creator.create_entity<0, 1>();
-    const entity e1 = _creator.create_entity<0>();
+    using scene = testing::scene<R"(
+        entity e0 0 1
+        entity e1 0
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, testing::component<1>*>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row = query.row(e0);
+    auto row = query.row(entities.e0);
     REQUIRE(row.has_value());
     REQUIRE(row->has<testing::component<1>>());
     row->get<testing::component<1>>()->value = 99;
 
-    auto updated = query.row(e0);
+    auto updated = query.row(entities.e0);
     REQUIRE(updated.has_value());
     CHECK_EQ(updated->get<testing::component<1>>()->value, 99);
 
-    auto row2 = query.row(e1);
+    auto row2 = query.row(entities.e1);
     REQUIRE(row2.has_value());
     CHECK_FALSE(row2->has<testing::component<1>>());
     CHECK_EQ(row2->get<testing::component<1>>(), nullptr);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::get optional const: reads mutable component")
+TEST_CASE("query_row::get optional const: reads mutable component")
 {
-    const entity e = _creator.create_entity<0, 1, 2>();
+    auto [storage, entities] = scene_store<testing::scene<"entity e 0 1 2">>{};
 
     using signature = query_signature<testing::component<0>, testing::component<2>*, testing::component<1>*>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row = query.row(e);
+    auto row = query.row(entities.e);
     REQUIRE(row.has_value());
 
     auto* writable = row->get<testing::component<1>>();
@@ -748,31 +831,35 @@ TEST_CASE_FIXTURE(fixture, "query_row::get optional const: reads mutable compone
     CHECK_EQ(readable->value, 99);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::get optional const: returns nullptr for absent mutable component")
+TEST_CASE("query_row::get optional const: returns nullptr for absent mutable component")
 {
-    const entity e = _creator.create_entity<0, 2>();
+    using scene = testing::scene<R"(
+        component 1
+        entity e 0 2
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
 
     using signature = query_signature<testing::component<0>, testing::component<2>*, testing::component<1>*>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row = query.row(e);
+    auto row = query.row(entities.e);
     REQUIRE(row.has_value());
 
     CHECK_EQ(std::as_const(*row).get<testing::component<1>>(), nullptr);
 }
 
-TEST_CASE_FIXTURE(fixture, "query_row::operator bool: true for valid row")
+TEST_CASE("query_row::operator bool: true for valid row")
 {
-    const entity e0 = _creator.create_entity<0>();
+    auto [storage, entities] = scene_store<testing::scene<"entity e0 0">>{};
 
     using signature = query_signature<testing::component<0>>;
-    compiled_query<signature> cq{_catalog};
+    compiled_query<signature> cq{storage.catalog};
     query query = cq.query();
 
-    auto row = query.row(e0);
+    auto row = query.row(entities.e0);
     REQUIRE(row.has_value());
     CHECK(bool(*row));
 }
 
-}}} // namespace ant::detail
+}} // namespace ant::detail

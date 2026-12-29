@@ -3,9 +3,9 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/detail/relation/rel_member.hpp>
 
-#include "../store/entity_creator.hpp"
-#include "testing/scene_storage.hpp"
+#include "testing/scene_store.hpp"
 
 namespace ant::detail { namespace {
 
@@ -31,12 +31,12 @@ using query_scene = testing::scene<relations + Text>;
 
 TEST_CASE("matches_query: accepts a selected row without joins")
 {
-    scene_storage<testing::scene<"entity selected 0">> storage;
+    auto [storage, entities] = scene_store<testing::scene<"entity selected 0">>{};
 
     query_layout<query_signature<component<0>>> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    REQUIRE_EQ(layout.view().tables()[0]->entity_at(0), storage.entities.selected);
+    REQUIRE_EQ(layout.view().tables()[0]->entity_at(0), entities.selected);
     CHECK(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
 }
 
@@ -55,12 +55,12 @@ TEST_CASE("matches_query: searches past a child whose nested join fails")
         link many_to_many nested_failing failing
         link many_to_many nested_matching matching
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    const query_cursor cursor{layout.view().tables(), storage.entities.root};
+    const query_cursor cursor{layout.view().tables(), entities.root};
     CHECK(matches_query(cursor, layout.view()));
 }
 
@@ -76,12 +76,12 @@ TEST_CASE("matches_query: rejects a child failing its nested join")
         link one_to_many root related
         link many_to_many nested related
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), entities.root}, layout.view()));
 }
 
 TEST_CASE("matches_query: requires every sibling join to match")
@@ -98,17 +98,20 @@ TEST_CASE("matches_query: requires every sibling join to match")
         link many_to_many failing_parent root
         link many_to_many matching_parent unrelated
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    const query_cursor cursor{layout.view().tables(), storage.entities.root};
+    const query_cursor cursor{layout.view().tables(), entities.root};
     CHECK_FALSE(matches_query(cursor, layout.view()));
 
     // Both memberships already exist, so the cursor and layout remain valid.
-    entity_creator creator{storage.types, storage.registry, storage.tables};
-    creator.link<many_to_many, parent, child>(storage.entities.matching_parent, storage.entities.root);
+    const auto parent_location = storage.entities.locate(entities.matching_parent);
+    const auto root_location = storage.entities.locate(entities.root);
+    storage.catalog.at(parent_location.table).at<rel_member<many_to_many, parent>>(parent_location.row).related.push_back(entities.root);
+    storage.catalog.at(root_location.table).at<rel_member<many_to_many, child>>(root_location.row).related.push_back(entities.matching_parent);
+
     CHECK(matches_query(cursor, layout.view()));
 }
 
@@ -120,12 +123,12 @@ TEST_CASE("matches_query: rejects a related entity with an excluded component")
         entity excluded_child 1 3
         link one_to_many root excluded_child
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), entities.root}, layout.view()));
 }
 
 TEST_CASE("matches_query: one-to-one join requires the linked entity to match")
@@ -140,13 +143,13 @@ TEST_CASE("matches_query: one-to-one join requires the linked entity to match")
         link one_to_one root matching
         link one_to_one failing_root failing
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), entities.failing_root}, layout.view()));
 }
 
 TEST_CASE("matches_query: many-to-one join requires the linked child to match")
@@ -161,13 +164,13 @@ TEST_CASE("matches_query: many-to-one join requires the linked child to match")
         link many_to_one root matching
         link many_to_one failing_root failing
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), entities.failing_root}, layout.view()));
 }
 
 TEST_CASE("matches_query: many-to-many join requires at least one matching related entity")
@@ -183,13 +186,13 @@ TEST_CASE("matches_query: many-to-many join requires at least one matching relat
         link many_to_many root matching
         link many_to_many failing_root failing
     )">;
-    scene_storage<scene> storage;
+    auto [storage, entities] = scene_store<scene>{};
 
     query_layout<signature> layout;
-    layout.build(storage.tables);
+    layout.build(storage.catalog);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), entities.failing_root}, layout.view()));
 }
 
 }} // namespace ant::detail

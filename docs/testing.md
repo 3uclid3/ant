@@ -225,8 +225,12 @@ cardinality conflicts throw `ant::testing::scene_error`, derived from
 `std::runtime_error`. Invalid scene syntax still fails at compile time.
 After validation, the backend inserts rows directly into their final tables. Entities without components or links have no table row.
 
+Core tests use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
+to own a complete store and the named entity handles. Use
+`auto [storage, entities] = scene_store<family>{};` to access them separately.
+
 The [coalescer fixture](../tests/unit/src/detail/changeset/coalescer_fixture.hpp)
-extends [`scene_storage<Scene>`](../tests/unit/src/testing/scene_storage.hpp) with an accumulator and coalescer. Using the
+extends `scene_store<Scene>` with an accumulator and coalescer. Using the
 `family` description above, a core test can start with an existing link
 without invoking the coalescer during setup.
 
@@ -248,21 +252,6 @@ database initialized from a supplied schema. It provides helpers to create
 entities, set and retrieve environment values, inspect entity components, and
 execute a system. Entity creation, environment setup, and system execution flush
 their accumulated changes before returning.
-
-### Helpers local to the core tests
-
-Some helpers are part of the test suite rather than the exported `ant::testing`
-library. For example,
-[`detail::entity_creator`](../tests/unit/src/detail/store/entity_creator.hpp)
-creates entities directly through the catalog and entity registry for storage
-and query tests. Its `create_entity<Indices...>()` overloads use indexed
-components and optionally accept initial values or explicit `rel_member<Rel, Role>`
-objects alongside default-initialized indexed components. For relationship setup,
-create both endpoint memberships, then call
-`link<Rel, FirstRole, SecondRole>(first, second)`. This helper updates both
-memberships without moving entities between tables, avoids duplicate links, and
-asserts on conflicting single memberships. Empty memberships
-are temporary test setup state and must be linked before querying them.
 
 ## Coverage
 

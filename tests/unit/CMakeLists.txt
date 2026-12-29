@@ -1,7 +1,7 @@
 ant_add_unit_tests(ant_unit
   src/testing/scene_backend.cpp
   src/testing/scene_backend.hpp
-  src/testing/scene_storage.hpp
+  src/testing/scene_store.hpp
   src/main.cpp
   src/changeset/change_accumulator_tests.cpp
   src/component/component_meta_tests.cpp
@@ -12,8 +12,6 @@ ant_add_unit_tests(ant_unit
   src/detail/changeset/lifecycle_registry_tests.cpp
   src/detail/core/dynamic_bitset_tests.cpp
   src/detail/store/catalog_tests.cpp
-  src/detail/store/entity_creator.hpp
-  src/detail/store/entity_creator_tests.cpp
   src/detail/store/scene_backend_tests.cpp
   src/detail/store/entity_registry_tests.cpp
   src/detail/store/entity_traits_tests.cpp

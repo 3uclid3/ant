@@ -8,7 +8,7 @@
 #include <ant.testing/scene.hpp>
 #include <ant.testing/schema.hpp>
 
-#include "testing/scene_storage.hpp"
+#include "testing/scene_store.hpp"
 
 namespace ant::detail { namespace {
 
@@ -34,9 +34,9 @@ TEST_CASE("scene_backend: a sparse component retains its value alongside members
         link family root left
         link family root right
     )">;
-    auto [types, registry, tables, entities] = scene_storage<description>{};
-    const auto loc = registry.locate(entities.root);
-    CHECK_EQ(tables.at(loc.table).at<component<7>>(loc.row).value, 42);
+    auto [storage, entities] = scene_store<description>{};
+    const auto loc = storage.entities.locate(entities.root);
+    CHECK_EQ(storage.catalog.at(loc.table).at<component<7>>(loc.row).value, 42);
 }
 
 TEST_CASE("scene_backend: reserved types do not create extra entities")
@@ -46,18 +46,18 @@ TEST_CASE("scene_backend: reserved types do not create extra entities")
         relation family one:parent many:child
         entity a 1
     )">;
-    scene_storage<description> world;
-    CHECK_EQ(world.registry.size(), 1);
-    const auto loc = world.registry.locate(world.entities.a);
-    CHECK_EQ(loc.table, world.tables.index_of(component_bitset_of<component<1>>()));
+    auto [storage, entities] = scene_store<description>{};
+    CHECK_EQ(storage.entities.size(), 1);
+    const auto loc = storage.entities.locate(entities.a);
+    CHECK_EQ(loc.table, storage.catalog.index_of(component_bitset_of<component<1>>()));
 }
 
 TEST_CASE("scene_backend: a componentless entity has no table")
 {
     using description = scene<"entity a">;
-    scene_storage<description> world;
-    CHECK(world.registry.contains(world.entities.a));
-    CHECK(world.tables.empty());
+    auto [storage, entities] = scene_store<description>{};
+    CHECK(storage.entities.contains(entities.a));
+    CHECK(storage.catalog.empty());
 }
 
 TEST_CASE_FIXTURE(fixture, "scene: indexed values and defaults follow their component types")
@@ -81,18 +81,18 @@ TEST_CASE("scene: links construct both memberships alongside indexed components"
         link family root left
         link family root right
     )">;
-    auto [types, registry, tables, entities] = scene_storage<description>{};
+    auto [storage, entities] = scene_store<description>{};
     using family = description::relation<"family">;
     using children = rel_member<family, family::first_role>;
     using owner = rel_member<family, family::second_role>;
-    const auto loc = registry.locate(entities.root);
-    const auto& table = tables.at(loc.table);
+    const auto loc = storage.entities.locate(entities.root);
+    const auto& table = storage.catalog.at(loc.table);
     CHECK_EQ(table.at<component<1>>(loc.row).value, 9);
     CHECK(std::ranges::equal(table.at<children>(loc.row).related, std::array{entities.left, entities.right}));
     for (auto e : {entities.left, entities.right})
     {
-        const auto pos = registry.locate(e);
-        CHECK_EQ(tables.at(pos.table).at<owner>(pos.row).related, entities.root);
+        const auto pos = storage.entities.locate(e);
+        CHECK_EQ(storage.catalog.at(pos.table).at<owner>(pos.row).related, entities.root);
     }
 }
 
@@ -107,11 +107,11 @@ TEST_CASE("scene: relation names select independent memberships on the same enti
         link pairing a b
         link family c a
     )">;
-    auto [types, registry, tables, entities] = scene_storage<description>{};
+    auto [storage, entities] = scene_store<description>{};
     using family = description::relation<"family">;
     using pairing = description::relation<"pairing">;
-    const auto loc = registry.locate(entities.a);
-    const auto& table = tables.at(loc.table);
+    const auto loc = storage.entities.locate(entities.a);
+    const auto& table = storage.catalog.at(loc.table);
     using partner = rel_member<pairing, pairing::first_role>;
     using owner = rel_member<family, family::second_role>;
     CHECK_EQ(table.at<partner>(loc.row).related, entities.b);
@@ -165,11 +165,11 @@ TEST_CASE("scene_backend: a link targets the named relation when roles are share
         entity b
         link family a b
     )">;
-    scene_storage<description> world;
+    auto [storage, entities] = scene_store<description>{};
     using Family = description::relation<"family">;
     using member = rel_member<Family, Family::second_role>;
-    const auto loc = world.registry.locate(world.entities.b);
-    CHECK_EQ(world.tables.at(loc.table).at<member>(loc.row).related, world.entities.a);
+    const auto loc = storage.entities.locate(entities.b);
+    CHECK_EQ(storage.catalog.at(loc.table).at<member>(loc.row).related, entities.a);
 }
 
 TEST_CASE("scene: a many-to-one declaration collects the first role on the second endpoint")
@@ -182,15 +182,15 @@ TEST_CASE("scene: a many-to-one declaration collects the first role on the secon
         link employment alice company
         link employment bob company
     )">;
-    auto [types, registry, tables, entities] = scene_storage<description>{};
+    auto [storage, entities] = scene_store<description>{};
 
     using employment = description::relation<"employment">;
     using workers = rel_member<employment, employment::second_role>;
     using employer = rel_member<employment, employment::first_role>;
-    const auto company = registry.locate(entities.company);
-    CHECK(std::ranges::equal(tables.at(company.table).at<workers>(company.row).related, std::array{entities.alice, entities.bob}));
-    const auto alice = registry.locate(entities.alice);
-    CHECK_EQ(tables.at(alice.table).at<employer>(alice.row).related, entities.company);
+    const auto company = storage.entities.locate(entities.company);
+    CHECK(std::ranges::equal(storage.catalog.at(company.table).at<workers>(company.row).related, std::array{entities.alice, entities.bob}));
+    const auto alice = storage.entities.locate(entities.alice);
+    CHECK_EQ(storage.catalog.at(alice.table).at<employer>(alice.row).related, entities.company);
 }
 
 TEST_CASE("scene: many-to-many declarations collect partners at both ends")
@@ -208,12 +208,11 @@ TEST_CASE("scene: many-to-many declarations collect partners at both ends")
         link enrollment alice art
         link enrollment bob math
     )"}>;
-    scene_storage<description> world;
-    const auto& entities = world.entities;
-    const auto alice = world.registry.locate(entities.alice);
-    const auto math = world.registry.locate(entities.math);
-    CHECK(std::ranges::equal(world.tables.at(alice.table).at<courses>(alice.row).related, std::array{entities.math, entities.art}));
-    CHECK(std::ranges::equal(world.tables.at(math.table).at<students>(math.row).related, std::array{entities.alice, entities.bob}));
+    auto [storage, entities] = scene_store<description>{};
+    const auto alice = storage.entities.locate(entities.alice);
+    const auto math = storage.entities.locate(entities.math);
+    CHECK(std::ranges::equal(storage.catalog.at(alice.table).at<courses>(alice.row).related, std::array{entities.math, entities.art}));
+    CHECK(std::ranges::equal(storage.catalog.at(math.table).at<students>(math.row).related, std::array{entities.alice, entities.bob}));
 }
 
 }} // namespace ant::detail

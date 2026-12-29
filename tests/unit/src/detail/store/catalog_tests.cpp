@@ -6,9 +6,6 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
 #include <ant/component/component_bitset.hpp>
-#include <ant/detail/store/entity_registry.hpp>
-
-#include "entity_creator.hpp"
 
 namespace ant::detail { namespace {
 
@@ -36,9 +33,7 @@ struct fixture
     }
 
     schema _schema{testing::make_indexed_schema<16>()};
-    entity_registry _entity_registry;
     catalog _catalog{_schema};
-    entity_creator _creator{_schema, _entity_registry, _catalog};
 };
 
 TEST_CASE_FIXTURE(fixture, "catalog::ensure_of: create and retrieve table index matching components")

@@ -74,7 +74,7 @@ auto check_assignment(const auto& ctx, coalesced_changes& changes) -> void
         REQUIRE_EQ(it->ctors.size(), 1);
 
         auto& ctor = it->ctors.front();
-        REQUIRE_EQ(ctor.meta, &ctx.types.template meta_of<Member>());
+        REQUIRE_EQ(ctor.meta, &ctx.storage.schema.template meta_of<Member>());
 
         REQUIRE(ctor.fn);
         ctor.fn(&member);
@@ -134,8 +134,8 @@ TEST_CASE("change_coalescer::coalesce: attach")
     coalescer_fixture<testing::scene<"component 0 1\nentity e0">> ctx;
 
     component_bitset expected;
-    expected.set_safe(ctx.types.meta_of<testing::component<0>>().index);
-    expected.set_safe(ctx.types.meta_of<testing::component<1>>().index);
+    expected.set_safe(ctx.storage.schema.meta_of<testing::component<0>>().index);
+    expected.set_safe(ctx.storage.schema.meta_of<testing::component<1>>().index);
 
     ctx.accumulator.emplace_attach<testing::component<0>>(ctx.entities.e0);
     ctx.accumulator.emplace_attach<testing::component<1>>(ctx.entities.e0, 42);
@@ -146,13 +146,13 @@ TEST_CASE("change_coalescer::coalesce: attach")
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
     CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
-    CHECK_EQ(coalesced_e.new_table_index, ctx.tables.ensure_of(expected));
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.ensure_of(expected));
     CHECK_EQ(coalesced_e.logical_attach_components, expected);
     CHECK(coalesced_e.logical_detach_components.none());
 
     REQUIRE_EQ(coalesced_e.ctors.size(), 2);
-    CHECK_EQ(coalesced_e.ctors[0].meta, &ctx.types.meta_of<testing::component<0>>());
-    CHECK_EQ(coalesced_e.ctors[1].meta, &ctx.types.meta_of<testing::component<1>>());
+    CHECK_EQ(coalesced_e.ctors[0].meta, &ctx.storage.schema.meta_of<testing::component<0>>());
+    CHECK_EQ(coalesced_e.ctors[1].meta, &ctx.storage.schema.meta_of<testing::component<1>>());
 }
 
 TEST_CASE("change_coalescer::coalesce: detach")
@@ -168,7 +168,7 @@ TEST_CASE("change_coalescer::coalesce: detach")
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
     CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
-    CHECK_EQ(coalesced_e.new_table_index, ctx.tables.index_of(component_bitset_of<testing::component<2>>()));
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.index_of(component_bitset_of<testing::component<2>>()));
     CHECK(coalesced_e.logical_attach_components.none());
     CHECK_EQ(coalesced_e.logical_detach_components, component_bitset_of<testing::component<0>, testing::component<1>>());
 }
@@ -213,7 +213,7 @@ TEST_CASE("change_coalescer::coalesce: detach prevent attach")
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
     CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
-    CHECK_EQ(coalesced_e.new_table_index, ctx.tables.index_of(component_bitset_of<testing::component<1>, testing::component<2>>()));
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.index_of(component_bitset_of<testing::component<1>, testing::component<2>>()));
 }
 
 TEST_CASE("change_coalescer::coalesce: set env")
@@ -226,8 +226,8 @@ TEST_CASE("change_coalescer::coalesce: set env")
     coalesced_changes changes = ctx.coalesce();
 
     CHECK_EQ(changes.set_envs.size(), 2);
-    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.types.meta_of<testing::component<0>>(); }));
-    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.types.meta_of<testing::component<1>>(); }));
+    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.storage.schema.meta_of<testing::component<0>>(); }));
+    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.storage.schema.meta_of<testing::component<1>>(); }));
 }
 
 TEST_CASE("change_coalescer::coalesce: unset env")
@@ -239,7 +239,7 @@ TEST_CASE("change_coalescer::coalesce: unset env")
 
     coalesced_changes changes = ctx.coalesce();
 
-    vector<coalesced_unset_change> expected{{{.meta = &ctx.types.meta_of<testing::component<0>>()}, {.meta = &ctx.types.meta_of<testing::component<1>>()}}};
+    vector<coalesced_unset_change> expected{{{.meta = &ctx.storage.schema.meta_of<testing::component<0>>()}, {.meta = &ctx.storage.schema.meta_of<testing::component<1>>()}}};
     CHECK(std::ranges::is_permutation(changes.unset_envs, expected, [](const auto& lhs, const auto& rhs) { return lhs.meta == rhs.meta; }));
 }
 
@@ -255,7 +255,7 @@ TEST_CASE("change_coalescer::coalesce: unset prevent set env")
     CHECK(changes.set_envs.empty());
 
     REQUIRE_EQ(changes.unset_envs.size(), 1);
-    CHECK_EQ(changes.unset_envs[0].meta, &ctx.types.meta_of<testing::component<0>>());
+    CHECK_EQ(changes.unset_envs[0].meta, &ctx.storage.schema.meta_of<testing::component<0>>());
 }
 
 TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: linking two fresh entities constructs reciprocal one-to-one memberships")
@@ -376,7 +376,7 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink ignores 
 
 TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppresses a fresh one-to-one link when link is consumed first")
 {
-    change_accumulator unlink{types};
+    change_accumulator unlink{storage.schema};
     unlink.emplace_unlink<assignment, driver, vehicle>(entities.first, entities.second);
     accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.second);
 
@@ -388,7 +388,7 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppre
 
 TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppresses a fresh one-to-one link when unlink is consumed first")
 {
-    change_accumulator unlink{types};
+    change_accumulator unlink{storage.schema};
     unlink.emplace_unlink<assignment, driver, vehicle>(entities.first, entities.second);
     accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.second);
 
@@ -414,11 +414,11 @@ TEST_CASE("change_coalescer::coalesce: fresh one-to-many links construct one col
     CHECK(changes.relation_one_end_changes.empty());
     CHECK(changes.relation_many_end_changes.empty());
 
-    const auto on_parent = construct_member<parent_member>(ctx.types, changes, ctx.entities.p);
+    const auto on_parent = construct_member<parent_member>(ctx.storage.schema, changes, ctx.entities.p);
     CHECK(std::ranges::is_permutation(on_parent.related, std::array{ctx.entities.a, ctx.entities.b}));
     for (entity e : {ctx.entities.a, ctx.entities.b})
     {
-        const auto on_child = construct_member<child_member>(ctx.types, changes, e);
+        const auto on_child = construct_member<child_member>(ctx.storage.schema, changes, e);
         CHECK_EQ(on_child.related, ctx.entities.p);
     }
 }
@@ -439,9 +439,9 @@ TEST_CASE("change_coalescer::coalesce: a fresh one-to-many child is claimed once
     auto changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 2);
-    const auto on_parent = construct_member<parent_member>(ctx.types, changes, ctx.entities.p);
+    const auto on_parent = construct_member<parent_member>(ctx.storage.schema, changes, ctx.entities.p);
     CHECK(std::ranges::equal(on_parent.related, std::array{ctx.entities.c}));
-    CHECK_EQ(construct_member<child_member>(ctx.types, changes, ctx.entities.c).related, ctx.entities.p);
+    CHECK_EQ(construct_member<child_member>(ctx.storage.schema, changes, ctx.entities.c).related, ctx.entities.p);
 }
 
 TEST_CASE("change_coalescer::coalesce: destroying the only fresh one-to-many child cancels both attachments")
@@ -482,11 +482,11 @@ TEST_CASE("change_coalescer::coalesce: an existing parent receives one update fo
     CHECK(update.removes.empty());
     CHECK(std::ranges::is_permutation(update.inserts, std::array{ctx.entities.a, ctx.entities.b}));
     REQUIRE_EQ(changes.entities.size(), 2);
-    CHECK_EQ(construct_member<child_member>(ctx.types, changes, ctx.entities.a).related, ctx.entities.owner);
-    CHECK_EQ(construct_member<child_member>(ctx.types, changes, ctx.entities.b).related, ctx.entities.owner);
+    CHECK_EQ(construct_member<child_member>(ctx.storage.schema, changes, ctx.entities.a).related, ctx.entities.owner);
+    CHECK_EQ(construct_member<child_member>(ctx.storage.schema, changes, ctx.entities.b).related, ctx.entities.owner);
 
-    const auto loc = ctx.registry.locate(ctx.entities.owner);
-    auto& table = ctx.tables.at(loc.table);
+    const auto loc = ctx.storage.entities.locate(ctx.entities.owner);
+    auto& table = ctx.storage.catalog.at(loc.table);
     REQUIRE(update.update);
     update.update(table, loc.row, update.inserts, update.removes);
     CHECK(std::ranges::is_permutation(table.at<parent_member>(loc.row).related, std::array{ctx.entities.existing, ctx.entities.a, ctx.entities.b}));
@@ -520,7 +520,7 @@ TEST_CASE("change_coalescer::coalesce: an existing parent retains its collection
     auto changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
-    CHECK_EQ(construct_member<child_member>(ctx.types, changes, ctx.entities.added).related, ctx.entities.owner);
+    CHECK_EQ(construct_member<child_member>(ctx.storage.schema, changes, ctx.entities.added).related, ctx.entities.owner);
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     const auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, ctx.entities.owner);
@@ -665,9 +665,9 @@ TEST_CASE("change_coalescer::coalesce: reparenting updates all three retained me
     CHECK_EQ(update.rel_member, component_index_of<child_member>());
     CHECK_EQ(update.partner, ctx.entities.destination);
     REQUIRE(update.update);
-    const auto loc = ctx.registry.locate(ctx.entities.moving);
-    update.update(ctx.tables.at(loc.table), loc.row, std::span{&update.partner, 1}, {});
-    CHECK_EQ(ctx.tables.at(loc.table).at<child_member>(loc.row).related, ctx.entities.destination);
+    const auto loc = ctx.storage.entities.locate(ctx.entities.moving);
+    update.update(ctx.storage.catalog.at(loc.table), loc.row, std::span{&update.partner, 1}, {});
+    CHECK_EQ(ctx.storage.catalog.at(loc.table).at<child_member>(loc.row).related, ctx.entities.destination);
 
     const auto& collections = changes.relation_many_end_changes;
     REQUIRE_EQ(collections.size(), 2);
@@ -700,7 +700,7 @@ TEST_CASE("change_coalescer::coalesce: reparenting the last child to a fresh par
     const auto from = std::ranges::find(changes.entities, ctx.entities.owner, &coalesced_entity_change::entity);
     REQUIRE_NE(from, changes.entities.end());
     CHECK_EQ(from->logical_detach_components, component_bitset_of<parent_member>());
-    const auto member = construct_member<parent_member>(ctx.types, changes, ctx.entities.destination);
+    const auto member = construct_member<parent_member>(ctx.storage.schema, changes, ctx.entities.destination);
     CHECK(std::ranges::equal(member.related, std::array{ctx.entities.moving}));
     REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
     CHECK_EQ(changes.relation_one_end_changes.front().owner, ctx.entities.moving);
@@ -722,7 +722,7 @@ TEST_CASE("change_coalescer::coalesce: reparenting after destroying the old pare
     auto changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
-    const auto member = construct_member<parent_member>(ctx.types, changes, ctx.entities.destination);
+    const auto member = construct_member<parent_member>(ctx.storage.schema, changes, ctx.entities.destination);
     CHECK(std::ranges::equal(member.related, std::array{ctx.entities.moving}));
     REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
     CHECK_EQ(changes.relation_one_end_changes.front().owner, ctx.entities.moving);
@@ -745,7 +745,7 @@ TEST_CASE("change_coalescer::coalesce: destroying a parent detaches the survivin
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(changes.entities.front().entity, ctx.entities.survivor);
     CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<child_member>());
-    CHECK_EQ(changes.entities.front().new_table_index, ctx.tables.ensure_of(component_bitset_of<testing::component<0>>()));
+    CHECK_EQ(changes.entities.front().new_table_index, ctx.storage.catalog.ensure_of(component_bitset_of<testing::component<0>>()));
     CHECK(changes.relation_many_end_changes.empty());
 }
 
@@ -795,7 +795,7 @@ TEST_CASE("change_coalescer::coalesce: destroying the last child detaches the su
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(changes.entities.front().entity, ctx.entities.owner);
     CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<parent_member>());
-    CHECK_EQ(changes.entities.front().new_table_index, ctx.tables.ensure_of(component_bitset_of<testing::component<0>>()));
+    CHECK_EQ(changes.entities.front().new_table_index, ctx.storage.catalog.ensure_of(component_bitset_of<testing::component<0>>()));
     CHECK(changes.relation_many_end_changes.empty());
 }
 
