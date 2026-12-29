@@ -94,11 +94,21 @@ changes:
 
 - repeated identical links are idempotent;
 - among links that conflict with one another for the same `one` membership in
-  the same flush, the first accepted link wins and later competitors are
+  the same execution round, the first accepted link wins and later competitors are
   discarded;
 - discarding a link discards the complete bidirectional operation, so it cannot
   leave either endpoint modified;
 - distinct links at a `many` endpoint are retained.
+
+The first accepted link claims each required `one` membership for the rest
+of that execution round. A matching unlink cancels the link but leaves its
+claim in place, regardless of when the unlink was recorded. Neither unlinking
+the winner nor destroying one of its endpoints revives a discarded competitor.
+
+For example, starting with unlinked entities in a one-to-one relationship,
+`link(A, B)`, `link(A, C)`, and `unlink(A, B)` leave all three entities
+unlinked. Applications should resolve competing choices before submitting
+link intentions.
 
 ### Unlinking
 
@@ -112,10 +122,12 @@ membership from `C1` and leaves `P` linked to `C2` and `C3`. To remove
 the remaining links, unlink each pair individually. A membership is
 detached only when no links remain in that role after the flush.
 
-Unlink intentions are applied before link intentions. Unlinking an old `one`
-link and linking a different entity therefore replaces the existing link
-within one flush. If unlink and link target the same pair, unlink dominates and
-the pair remains absent.
+After resolving competing links, flush applies unlinks before accepted links.
+An unlink always wins over a link for the same pair in that round.
+To replace a stored `one` link, submit `unlink(A, B)` and `link(A, C)` in the
+same round. If the round also includes `link(A, B)` before `link(A, C)`,
+the repeated link claims the membership and blocks the replacement. The
+unlink still wins for the pair `(A, B)`, leaving A unlinked.
 
 Each subsequent flush starts from the database state produced by previous
 flushes; already applied changes are not pending intentions to coalesce again.
