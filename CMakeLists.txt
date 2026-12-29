@@ -37,6 +37,8 @@ target_sources(ant
       include/ant/memory.hpp
       include/ant/query.hpp
       include/ant/query_fwd.hpp
+      include/ant/rel.hpp
+      include/ant/rel_traits.hpp
       include/ant/schema.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
@@ -87,6 +89,7 @@ target_sources(ant
       include/ant/detail/type_traits/function_traits.hpp
       include/ant/detail/type_traits/query_mapping_traits.hpp
       include/ant/detail/type_traits/query_signature_traits.hpp
+      include/ant/detail/type_traits/rel_traits_impl.hpp
       include/ant/detail/type_traits/signature_traits.hpp
       include/ant/signature/changeset_signature.hpp
       include/ant/signature/changeset_signature_traits.hpp
