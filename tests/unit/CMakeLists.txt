@@ -8,6 +8,10 @@ ant_add_unit_tests(ant_unit
   src/component/component_meta_tests.cpp
   src/component/component_vtable_tests.cpp
   src/detail/changeset/change_coalescer_tests.cpp
+  src/detail/changeset/change_coalescer_one_to_one_tests.cpp
+  src/detail/changeset/change_coalescer_one_many_tests.cpp
+  src/detail/changeset/change_coalescer_many_to_many_tests.cpp
+  src/detail/changeset/change_coalescer_destruction_tests.cpp
   src/detail/changeset/coalescer_fixture.hpp
   src/detail/changeset/change_executor_tests.cpp
   src/detail/changeset/lifecycle_registry_tests.cpp
