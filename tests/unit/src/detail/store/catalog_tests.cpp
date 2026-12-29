@@ -52,6 +52,21 @@ TEST_CASE_FIXTURE(fixture, "catalog::ensure_of: create and retrieve table index 
     CHECK_EQ(table.components(), components);
 }
 
+TEST_CASE_FIXTURE(fixture, "catalog: trailing zero bits do not change table identity")
+{
+    const auto components = component_bitset_of<testing::component<0>>();
+    auto padded = components;
+    padded.resize(components.size() + 1);
+
+    const auto index = _catalog.ensure_of(padded);
+    REQUIRE_NE(index, catalog::npos);
+    CHECK_EQ(_catalog.at(index).components(), components);
+    CHECK_EQ(_catalog.index_of(components), index);
+    CHECK_EQ(_catalog.index_of(padded), index);
+    CHECK_EQ(_catalog.ensure_of(components), index);
+    CHECK_EQ(_catalog.size(), 1u);
+}
+
 TEST_CASE_FIXTURE(fixture, "catalog::index_of: returns npos for non-existing table")
 {
     component_bitset components = component_bitset_of<testing::component<3>, testing::component<4>>();
