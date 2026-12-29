@@ -2,6 +2,8 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
+#include <memory>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
@@ -96,6 +98,9 @@ struct relation_fixture
 {
     auto add_child() -> entity;
 
+    template<typename Member>
+    auto construct_member(coalesced_changes& changes, entity e) -> Member;
+
     schema _schema{testing::make_schema<parenthood, testing::component<0>>()};
     entity_registry registry;
     catalog tables{_schema};
@@ -110,6 +115,22 @@ auto relation_fixture::add_child() -> entity
     const entity e = creator.create_entity<0>(child_member{});
     creator.link<parenthood, parent, child>(owner, e);
     return e;
+}
+
+template<typename Member>
+auto relation_fixture::construct_member(coalesced_changes& changes, entity e) -> Member
+{
+    auto it = std::ranges::find(changes.entities, e, &coalesced_entity_change::entity);
+    REQUIRE_NE(it, changes.entities.end());
+    CHECK_EQ(it->logical_attach_components, component_bitset_of<Member>());
+    REQUIRE_EQ(it->ctors.size(), 1);
+    auto& ctor = it->ctors.front();
+    REQUIRE_EQ(ctor.meta, &_schema.meta_of<Member>());
+    REQUIRE(ctor.fn);
+    Member member;
+    std::destroy_at(&member);
+    ctor.fn(&member);
+    return member;
 }
 
 TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: destroy entities")
@@ -436,6 +457,116 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppre
     coalescer.consume(accumulator);
 
     CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: fresh one-to-many links construct one collection and reciprocal child memberships")
+{
+    const entity p = registry.create();
+    const entity a = registry.create();
+    const entity b = registry.create();
+    accumulator.emplace_link<parenthood, parent, child>(p, a);
+    coalescer.consume(accumulator);
+    accumulator.emplace_link<parenthood, child, parent>(b, p);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 3);
+    CHECK(changes.relation_one_end_changes.empty());
+    CHECK(changes.relation_many_end_changes.empty());
+
+    const auto on_parent = construct_member<parent_member>(changes, p);
+    CHECK(std::ranges::is_permutation(on_parent.related, std::array{a, b}));
+    for (entity e : {a, b})
+    {
+        const auto on_child = construct_member<child_member>(changes, e);
+        CHECK_EQ(on_child.related, p);
+    }
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: a fresh one-to-many child is claimed once by the first parent")
+{
+    const entity p = registry.create();
+    const entity other = registry.create();
+    const entity c = registry.create();
+    accumulator.emplace_link<parenthood, parent, child>(p, c);
+    coalescer.consume(accumulator);
+    accumulator.emplace_link<parenthood, parent, child>(p, c);
+    accumulator.emplace_link<parenthood, parent, child>(other, c);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    const auto on_parent = construct_member<parent_member>(changes, p);
+    CHECK(std::ranges::equal(on_parent.related, std::array{c}));
+    CHECK_EQ(construct_member<child_member>(changes, c).related, p);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying the only fresh one-to-many child cancels both attachments")
+{
+    const entity p = registry.create();
+    const entity c = registry.create();
+    accumulator.emplace_link<parenthood, parent, child>(p, c);
+    coalescer.consume(accumulator);
+    accumulator.emplace_destroy(c);
+    coalescer.consume(accumulator);
+
+    const auto changes = coalescer.coalesce();
+    CHECK(changes.entities.empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: an existing parent receives one update for only the new children")
+{
+    const entity existing = add_child();
+    const entity a = registry.create();
+    const entity b = registry.create();
+    accumulator.emplace_link<parenthood, parent, child>(owner, a);
+    accumulator.emplace_link<parenthood, parent, child>(owner, existing);
+    accumulator.emplace_link<parenthood, parent, child>(owner, b);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, owner);
+    CHECK_EQ(update.rel_member, component_index_of<parent_member>());
+    CHECK(update.removes.empty());
+    CHECK(std::ranges::is_permutation(update.inserts, std::array{a, b}));
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK_EQ(construct_member<child_member>(changes, a).related, owner);
+    CHECK_EQ(construct_member<child_member>(changes, b).related, owner);
+
+    const auto loc = registry.locate(owner);
+    auto& table = tables.at(loc.table);
+    REQUIRE(update.update);
+    update.update(table, loc.row, update.inserts, update.removes);
+    CHECK(std::ranges::is_permutation(table.at<parent_member>(loc.row).related, std::array{existing, a, b}));
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: repeating an existing parent link produces no changes")
+{
+    const entity existing = add_child();
+    accumulator.emplace_link<parenthood, parent, child>(owner, existing);
+    coalescer.consume(accumulator);
+
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: an existing parent retains its collection when its last child is destroyed and another is linked")
+{
+    const entity removed = add_child();
+    const entity added = registry.create();
+    accumulator.emplace_destroy(removed);
+    accumulator.emplace_link<parenthood, parent, child>(owner, added);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(construct_member<child_member>(changes, added).related, owner);
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    const auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, owner);
+    CHECK(std::ranges::equal(update.removes, std::array{removed}));
+    CHECK(std::ranges::equal(update.inserts, std::array{added}));
 }
 
 TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's membership")

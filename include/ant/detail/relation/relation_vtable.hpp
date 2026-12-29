@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <span>
+#include <utility>
 
 #include <ant/detail/component/component_construct.hpp>
 #include <ant/detail/relation/rel_member.hpp>
@@ -51,9 +52,10 @@ auto relation_end_vtable_of() -> relation_end_vtable
     {
         return relation_end_vtable{
             .construct = [](const component_meta& meta, std::span<const entity> entities) -> component_construct {
+                // TODO Review this vector
                 return component_construct{
-                    .fn = [entities](void* ptr) -> void {
-                        new (ptr) rel_member<Rel, Role>{vector<entity>(std::from_range, entities)};
+                    .fn = [related = vector<entity>(std::from_range, entities)](void* ptr) mutable -> void {
+                        new (ptr) rel_member<Rel, Role>{std::move(related)};
                     },
                     .meta = &meta};
             },

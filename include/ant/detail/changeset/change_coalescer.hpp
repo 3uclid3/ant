@@ -7,6 +7,7 @@
 
 namespace ant {
 
+struct relation_end_meta;
 class schema;
 class change_accumulator;
 
@@ -73,6 +74,15 @@ private:
             coalescing_link_relation_many_to_many>;
         using unlink_type = unordered_set<entity_pair, entity_pair_hash>;
 
+        template<typename T>
+        auto links_as() -> T&;
+
+        template<typename T>
+        auto links_if() const noexcept -> const T*;
+
+        template<typename T>
+        auto links_if() noexcept -> T*;
+
         link_type links;
         unlink_type unlinks;
     };
@@ -93,10 +103,12 @@ private:
 
     auto coalesce_destroy_entity_relations() -> void;
     auto coalesce_one_to_one_relations() -> void;
+    auto coalesce_one_to_many_relations() -> void;
     auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
     auto ensure_entity(entity entity) -> coalescing_entity&;
+    auto ensure_many_end_change(entity owner, const relation_end_meta& end) -> coalesced_relation_many_end_change&;
 
     auto is_being_destroyed(entity entity) const noexcept -> bool;
     auto is_being_destroyed(entity first, entity second) const noexcept -> bool;
