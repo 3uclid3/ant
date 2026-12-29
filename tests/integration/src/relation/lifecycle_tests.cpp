@@ -9,6 +9,7 @@
 #include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/database.hpp>
+#include <ant/detail/store/entity_traits.hpp>
 
 namespace ant { namespace {
 
@@ -95,6 +96,33 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: both destruction c
     CHECK(std::ranges::is_permutation(detached, std::array{entities.owner, entities.first}));
     CHECK_FALSE(db.inspect().contains(entities.owner));
     CHECK_FALSE(db.inspect().contains(entities.first));
+}
+
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: parent query rejects a stale handle after entity index reuse")
+{
+    db.execute([&](changeset_of<destroy> cs) { cs.destroy(entities.owner); }, changes);
+    flush();
+
+    entity replacement{};
+    db.execute(
+        [&](changeset_of<create, link<parenthood>> cs) {
+            replacement = cs.create();
+            cs.link<parenthood, parent, child>(replacement, entities.second);
+        },
+        changes);
+    flush();
+
+    REQUIRE_EQ(detail::entity_traits::to_index(replacement), detail::entity_traits::to_index(entities.owner));
+    REQUIRE_NE(replacement, entities.owner);
+    REQUIRE_FALSE(db.inspect().contains(entities.owner));
+    db.execute([&](parents families) {
+        auto family = families.row(replacement);
+        REQUIRE(family.has_value());
+        REQUIRE_EQ(family->entity(), replacement);
+        REQUIRE((family->join<parenthood, child>().row(entities.second).has_value()));
+
+        CHECK_FALSE(families.row(entities.owner).has_value());
+    });
 }
 
 TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: linking a child preserves its component replacement without callbacks")

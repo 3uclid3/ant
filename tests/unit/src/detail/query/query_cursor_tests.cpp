@@ -6,6 +6,7 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/component/component_bitset.hpp>
+#include <ant/detail/store/entity_traits.hpp>
 
 #include "testing/scene_store.hpp"
 
@@ -61,6 +62,24 @@ TEST_CASE("query_cursor::ctor: positions at end when the entity is absent")
 
     CHECK_FALSE(cursor.is_valid());
     CHECK_EQ(cursor, end);
+}
+
+TEST_CASE("query_cursor::ctor: rejects a stale handle after entity index reuse")
+{
+    auto schema = testing::scene<"component 0">::make_schema();
+    table selected{component_bitset_of<testing::component<0>>(), schema};
+    const auto stale = entity_traits::construct(0);
+    const auto current = entity_traits::bump(stale);
+    selected.insert(current);
+
+    std::array tables{&selected};
+    query_cursor live{tables, current};
+    REQUIRE(live.is_valid());
+    REQUIRE_EQ(live.entity(), current);
+
+    query_cursor cursor{tables, stale};
+    CHECK_FALSE(cursor.is_valid());
+    CHECK_EQ(cursor, (query_cursor{tables, tables.size(), 0}));
 }
 
 TEST_CASE("query_cursor::advance: returns false when empty")
