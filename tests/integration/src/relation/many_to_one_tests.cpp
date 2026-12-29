@@ -1,8 +1,10 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include <ant.testing/database_scene_backend.hpp>
@@ -173,6 +175,25 @@ TEST_CASE_FIXTURE(employment_fixture, "many-to-one: destroying a company release
     CHECK_FALSE(db.inspect().contains(entities.office));
     check_unemployed(entities.alice);
     check_unemployed(entities.bob);
+}
+
+TEST_CASE_FIXTURE(employment_fixture, "many-to-one: span order resolves competing links recorded concurrently")
+{
+    std::array batch{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
+    auto record = [&](std::size_t index, entity employer) {
+        db.execute([&](changeset_of<link<employment>> cs) {
+            cs.link<employment, worker, company>(entities.alice, employer);
+        },
+                   batch[index]);
+    };
+    std::jthread second{record, 1, entities.other};
+    std::jthread first{record, 0, entities.office};
+    first.join();
+    second.join();
+
+    db.flush(batch);
+    check_staff(entities.office, {entities.alice});
+    check_staff(entities.other, {});
 }
 
 }} // namespace ant

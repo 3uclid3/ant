@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <iterator>
 #include <span>
 #include <vector>
 
@@ -171,6 +172,25 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: detaching an absen
     });
 }
 
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: detaching an absent component preserves removal from a retained collection")
+{
+    changes.emplace_link<parenthood, parent, child>(entities.owner, entities.second);
+    flush();
+
+    db.on_detach<added>([](entity, const added&) { FAIL("unexpected detach"); });
+    changes.emplace_detach<added>(entities.owner);
+    changes.emplace_unlink<parenthood, parent, child>(entities.owner, entities.first);
+    flush();
+
+    db.execute([&](parents families, children members) {
+        check_link(families, members, entities.owner, entities.second);
+        auto family = families.row(entities.owner);
+        REQUIRE(family.has_value());
+        CHECK_EQ(std::ranges::distance(family->join<parenthood, child>()), 1);
+        CHECK_FALSE(members.row(entities.first).has_value());
+    });
+}
+
 TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: attach sees the new child in the parent's retained collection")
 {
     int calls = 0;
@@ -219,6 +239,56 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: reparenting expose
 
     CHECK_EQ(detaches, 1);
     CHECK_EQ(attaches, 1);
+}
+
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: callback links become visible in the next round of the same flush")
+{
+    int calls = 0;
+    db.on_attach<added>([&](entity e, added&, changeset_of<link<parenthood>> cs) {
+        cs.link<parenthood, parent, child>(entities.owner, e);
+    });
+    db.on_attach<added>([&](entity e, added&, parents families, children members) {
+        ++calls;
+        CHECK_FALSE(members.row(e).has_value());
+        check_link(families, members, entities.owner, entities.first);
+    });
+
+    changes.emplace_attach<added>(entities.second);
+    flush();
+    CHECK_EQ(calls, 1);
+    db.execute([&](parents families, children members) {
+        check_link(families, members, entities.owner, entities.first);
+        check_link(families, members, entities.owner, entities.second);
+    });
+}
+
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: a collection survives repeated migrations and releases its children on destruction")
+{
+    changes.emplace_link<parenthood, parent, child>(entities.owner, entities.second);
+    flush();
+    for (int i = 0; i < 8; ++i)
+    {
+        if (i % 2 == 0)
+        {
+            changes.emplace_attach<added>(entities.owner);
+        }
+        else
+        {
+            changes.emplace_detach<added>(entities.owner);
+        }
+        flush();
+        CHECK_EQ(db.inspect().has<added>(entities.owner), i % 2 == 0);
+        db.execute([&](parents families, children members) {
+            check_link(families, members, entities.owner, entities.first);
+            check_link(families, members, entities.owner, entities.second);
+        });
+    }
+    changes.emplace_destroy(entities.owner);
+    flush();
+    db.execute([&](children members) {
+        CHECK_FALSE(members.row(entities.first).has_value());
+        CHECK_FALSE(members.row(entities.second).has_value());
+    });
 }
 
 }} // namespace ant

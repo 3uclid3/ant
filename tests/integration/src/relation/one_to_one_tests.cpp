@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <array>
 #include <span>
 
 #include <ant.testing/database_scene_backend.hpp>
@@ -138,6 +139,38 @@ TEST_CASE_FIXTURE(assignment_fixture<assigned_scene>, "one-to-one: destroying th
     db.execute([&](drivers people) {
         CHECK_FALSE(people.row(entities.person).has_value());
     });
+}
+
+using paired_scene = testing::scene<base_scene + testing::scene_text{R"(
+    entity colleague
+    link assignment person car
+    link assignment colleague spare
+)"}>;
+
+TEST_CASE_FIXTURE(assignment_fixture<paired_scene>, "one-to-one: swapping two assignments updates all four endpoints")
+{
+    changes.emplace_unlink<assignment, driver, vehicle>(entities.person, entities.car);
+    changes.emplace_unlink<assignment, driver, vehicle>(entities.colleague, entities.spare);
+    assign(entities.person, entities.spare);
+    assign(entities.colleague, entities.car);
+    flush();
+
+    check_assigned(entities.person, entities.spare);
+    check_assigned(entities.colleague, entities.car);
+}
+
+TEST_CASE_FIXTURE(assignment_fixture<scene>, "one-to-one: destroying the winner keeps a competing link rejected across accumulators")
+{
+    std::array batch{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
+    batch[0].emplace_link<assignment, driver, vehicle>(entities.person, entities.car);
+    batch[1].emplace_link<assignment, driver, vehicle>(entities.person, entities.spare);
+    batch[1].emplace_destroy(entities.car);
+    db.flush(batch);
+
+    CHECK_FALSE(db.inspect().contains(entities.car));
+    CHECK(db.inspect().contains(entities.person));
+    CHECK(db.inspect().contains(entities.spare));
+    check_unassigned(entities.person, entities.spare);
 }
 
 }} // namespace ant

@@ -187,4 +187,19 @@ TEST_CASE_FIXTURE(parenthood_fixture, "one-to-many: destroying a parent releases
     check_parentless(entities.second);
 }
 
+TEST_CASE_FIXTURE(parenthood_fixture, "one-to-many: destroying the middle of a chain releases both surviving endpoints")
+{
+    add_child(entities.owner, entities.first);
+    add_child(entities.first, entities.second);
+    flush();
+    check_family(entities.owner, {entities.first});
+    check_family(entities.first, {entities.second});
+
+    changes.emplace_destroy(entities.first);
+    flush();
+    CHECK_FALSE(db.inspect().contains(entities.first));
+    check_family(entities.owner, {});
+    check_parentless(entities.second);
+}
+
 }} // namespace ant

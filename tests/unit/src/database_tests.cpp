@@ -63,6 +63,19 @@ TEST_CASE_FIXTURE(ownership_fixture, "database::flush: rejects a foreign accumul
 }
 #endif
 
+TEST_CASE("database::flush: detaching an absent component leaves a rowless entity alive")
+{
+    using scene = testing::scene<"component 0\nentity empty">;
+    database db{scene::make_schema()};
+    const auto entities = scene::setup(testing::database_scene_backend{db});
+    change_accumulator batch{db.schema()};
+    db.on_detach<testing::component<0>>([](entity, const testing::component<0>&) { FAIL("unexpected detach"); });
+    batch.emplace_detach<testing::component<0>>(entities.empty);
+    db.flush(std::span{&batch, 1});
+    CHECK(db.inspect().contains(entities.empty));
+    CHECK_FALSE(db.inspect().has<testing::component<0>>(entities.empty));
+}
+
 TEST_CASE("database::flush: executes cascading lifecycle changes until empty")
 {
     database db{testing::scene<"component 0 1 2">::make_schema()};
