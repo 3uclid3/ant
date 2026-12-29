@@ -19,6 +19,7 @@ using scene = testing::scene<R"(
     entity first 0
     entity second
     entity other
+    entity newcomer 0=1
     link parenthood owner first
 )">;
 using original = testing::component<0>;
@@ -94,6 +95,52 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: both destruction c
     CHECK(std::ranges::is_permutation(detached, std::array{entities.owner, entities.first}));
     CHECK_FALSE(db.inspect().contains(entities.owner));
     CHECK_FALSE(db.inspect().contains(entities.first));
+}
+
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: linking a child preserves its component replacement without callbacks")
+{
+    int attaches = 0;
+    int detaches = 0;
+    db.on_attach<original>([&](entity, original&) { ++attaches; });
+    db.on_detach<original>([&](entity, const original&) { ++detaches; });
+
+    db.execute(
+        [&](changeset_of<attach<original>, link<parenthood>> cs) {
+            cs.attach<original>(entities.newcomer, 2);
+            cs.link<parenthood, parent, child>(entities.owner, entities.newcomer);
+        },
+        changes);
+    flush();
+
+    db.execute([&](parents families, children members) {
+        check_link(families, members, entities.owner, entities.newcomer);
+    });
+    CHECK_EQ(attaches, 0);
+    CHECK_EQ(detaches, 0);
+    const auto* component = db.inspect().get<original>(entities.newcomer);
+    REQUIRE_NE(component, nullptr);
+    CHECK_EQ(component->value, 2);
+}
+
+TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: detaching an absent component preserves the parent's collection update")
+{
+    int detaches = 0;
+    db.on_detach<added>([&](entity, const added&) { ++detaches; });
+
+    db.execute(
+        [&](changeset_of<detach<added>, link<parenthood>> cs) {
+            cs.detach<added>(entities.owner);
+            cs.link<parenthood, parent, child>(entities.owner, entities.second);
+        },
+        changes);
+    flush();
+
+    CHECK_EQ(detaches, 0);
+    CHECK_FALSE(db.inspect().has<added>(entities.owner));
+    db.execute([&](parents families, children members) {
+        check_link(families, members, entities.owner, entities.first);
+        check_link(families, members, entities.owner, entities.second);
+    });
 }
 
 TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: attach sees the new child in the parent's retained collection")

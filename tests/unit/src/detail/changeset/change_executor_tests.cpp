@@ -576,6 +576,17 @@ TEST_CASE_FIXTURE(fixture<"component 1\nentity e0 0=42">, "change_executor::exec
     check_entity<0, 1>(entities.e0, 42, 24);
 }
 
+TEST_CASE_FIXTURE(fixture<"component 0\nentity target">, "change_executor::execute: detaching an absent component leaves a componentless entity without a row")
+{
+    emplace_detach<0>(entities.target);
+
+    execute();
+
+    REQUIRE(_entity_registry.contains(entities.target));
+    CHECK_EQ(_entity_registry.locate(entities.target), entity_location::invalid);
+    CHECK(_catalog.empty());
+}
+
 TEST_CASE_FIXTURE(fixture<"entity e0 0 1">, "change_executor::execute: detach all erase entity from catalog")
 {
     const entity_location prev_loc = _entity_registry.locate(entities.e0);
