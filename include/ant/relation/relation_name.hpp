@@ -16,7 +16,10 @@
 namespace ant {
 
 template<typename T>
-[[nodiscard]] consteval auto relation_name_of() noexcept -> std::string_view
+[[nodiscard]] consteval auto relation_name_of() noexcept -> std::string_view;
+
+template<typename T>
+consteval auto relation_name_of() noexcept -> std::string_view
 {
     return std::meta::display_string_of(^^T);
 }

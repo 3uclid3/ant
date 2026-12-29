@@ -16,6 +16,9 @@ struct component_construct
 };
 
 template<typename T, typename... Args>
+auto make_component_construct(const component_meta& meta, Args&&... args) -> component_construct;
+
+template<typename T, typename... Args>
 auto make_component_construct(const component_meta& meta, Args&&... args) -> component_construct
 {
     if constexpr (sizeof...(Args) == 0)

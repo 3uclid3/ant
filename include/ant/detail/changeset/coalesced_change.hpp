@@ -55,14 +55,7 @@ using coalesced_unset_change = unset_change;
 
 struct coalesced_changes
 {
-    constexpr auto empty() const noexcept -> bool
-    {
-        return destroy_entities.empty()
-               && entities.empty()
-               && relation_one_end_changes.empty()
-               && relation_many_end_changes.empty()
-               && set_envs.empty() && unset_envs.empty();
-    }
+    constexpr auto empty() const noexcept -> bool;
 
     vector<coalesced_destroy_entity_change> destroy_entities;
     vector<coalesced_entity_change> entities;
@@ -71,5 +64,14 @@ struct coalesced_changes
     vector<coalesced_set_change> set_envs;
     vector<coalesced_unset_change> unset_envs;
 };
+
+constexpr auto coalesced_changes::empty() const noexcept -> bool
+{
+    return destroy_entities.empty()
+           && entities.empty()
+           && relation_one_end_changes.empty()
+           && relation_many_end_changes.empty()
+           && set_envs.empty() && unset_envs.empty();
+}
 
 } // namespace ant::detail

@@ -7,6 +7,8 @@ namespace ant::detail {
 namespace {
 
 // Table identity depends only on set bits, even after detaching the highest component.
+auto canonicalize(component_bitset& components) -> void;
+
 auto canonicalize(component_bitset& components) -> void
 {
     auto blocks = components.blocks_view();
