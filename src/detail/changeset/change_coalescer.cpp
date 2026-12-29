@@ -13,6 +13,13 @@
 
 namespace ant::detail {
 
+auto change_coalescer::entity_pair_hash::operator()(const std::pair<entity, entity>& pair) const noexcept -> std::size_t
+{
+    const auto first = std::hash<entity>{}(pair.first);
+    const auto second = std::hash<entity>{}(pair.second);
+    return first ^ (second + 0x9e3779b9u + (first << 6) + (first >> 2));
+}
+
 change_coalescer::change_coalescer(const schema& schema, entity_registry& entity_registry, catalog& catalog)
     : _schema(schema)
     , _entity_registry(entity_registry)

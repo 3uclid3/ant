@@ -24,11 +24,57 @@ public:
     auto coalesce() -> coalesced_changes;
 
 private:
+    using entity_pair = std::pair<entity, entity>;
+
+    struct entity_pair_hash
+    {
+        auto operator()(const entity_pair& pair) const noexcept -> std::size_t;
+    };
+
     struct coalescing_entity
     {
         component_bitset detach_components;
         component_bitset attach_components;
         vector<component_construct> attach_component_ctors;
+    };
+
+    struct coalescing_link_relation_one_to_one
+    {
+        unordered_map<entity, entity> link_first_to_second;
+        unordered_map<entity, entity> link_second_to_first;
+    };
+
+    struct coalescing_link_relation_one_to_many
+    {
+        unordered_map<entity, vector<entity>> link_first_to_seconds;
+        unordered_map<entity, entity> link_second_to_first;
+    };
+
+    struct coalescing_link_relation_many_to_one
+    {
+        unordered_map<entity, entity> link_first_to_second;
+        unordered_map<entity, vector<entity>> link_second_to_firsts;
+    };
+
+    struct coalescing_link_relation_many_to_many
+    {
+        unordered_map<entity, vector<entity>> link_first_to_seconds;
+        unordered_map<entity, vector<entity>> link_second_to_firsts;
+        unordered_set<entity_pair, entity_pair_hash> links;
+    };
+
+    struct coalescing_relation
+    {
+        using link_type = std::variant<
+            std::monostate,
+            coalescing_link_relation_one_to_one,
+            coalescing_link_relation_one_to_many,
+            coalescing_link_relation_many_to_one,
+            coalescing_link_relation_many_to_many>;
+        using unlink_type = unordered_set<entity_pair, entity_pair_hash>;
+
+        link_type links;
+        unlink_type unlinks;
     };
 
     auto consume_change(destroy_change& change) -> void;
@@ -60,10 +106,13 @@ private:
     entity_registry& _entity_registry;
     catalog& _catalog;
 
-    coalesced_changes _changes;
     unordered_map<entity, coalescing_entity> _changing_entities;
+    unordered_map<relation_index, coalescing_relation> _changing_relations;
+
     vector<link_one_to_one_change> _link_one_to_one_changes;
     vector<unlink_one_to_one_change> _unlink_one_to_one_changes;
+
+    coalesced_changes _changes;
 };
 
 } // namespace detail
