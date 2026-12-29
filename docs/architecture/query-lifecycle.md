@@ -2,41 +2,46 @@
 
 ## Compilation
 
-A `query` must require at least one component. A `compiled_query` is tied to one
-database and stores matching tables and the column mapping for each component
-parameter.
+A query must require at least one component. A [join](relation.md#query-joins)
+requires a hidden membership component, so a query can select entities by
+relationship alone.
 
-A `query` reads live table contents; it is not a snapshot. Changes to rows in
-already selected tables are visible without recompilation. Deferred structural
-changes become visible to subsequent query use after `database::flush` applies
-them. Their accumulation and application are specified by
-[Structural mutation](structural-mutation.md). Newly created matching tables
-require recompilation. A stale `compiled_query` remains usable but omits those
-tables and their entities.
-Constructing or using a `query` does not refresh its `compiled_query`.
+The database prepares each query argument before invoking a system.
+
+- `database::execute` prepares queries for that call.
+- `database::bind` creates a reusable binding. On each invocation, the binding
+  checks the catalog and recompiles its cached queries if the catalog has grown.
+
+Internally, a `detail::compiled_query` stores matching tables and component
+column mappings for one database. Queries read live rows in those tables.
+A compiled query can see changes within selected tables without recompilation,
+but it omits newly created tables until recompiled. Constructing a query view
+alone does not refresh the table selection.
 
 ## Use and lifetime
 
-Retain the `compiled_query` and construct a transient `query` for each use.
-Before constructing a `query`, direct callers request
-`database::recompile_query` when they need an up-to-date table selection.
-Bindings refresh the `compiled_query` before supplying a `query` and keep it
-alive throughout invocation.
-
-The database must outlive the `compiled_query`. A `query`, its iterators, and rows
-borrow from the `compiled_query`, which must remain alive and must not be
-recompiled or replaced through assignment while they are in use. These objects
-do not extend their dependencies' lifetimes.
+Keep the database alive for the lifetime of its bindings. A system borrows
+its queries for the duration of the invocation. Use rows, joined ranges,
+iterators and component references within that invocation. For repeated use,
+retain the binding and invoke it again to obtain fresh views.
 
 `query::row(entity)` returns an empty optional when the entity is absent from
-the selected tables. An `entity` value alone does not imply a queryable row.
+the selected tables or fails a required join. An `entity` value alone does
+not imply a queryable row.
 
 ## Flush and invalidation
 
-`query` use must finish before `database::flush`; no other work against the
-database may overlap flush.
+Queries acquired before `database::flush` must finish before it begins.
+No independent work against the database may overlap flush.
 
-Do not retain `query`, `query_row`, iterators, or component pointers or references
-across flush. Retain the `compiled_query`; after flush, request recompilation
-before use when an up-to-date table selection is required, then construct a fresh
-`query` and reacquire its rows, iterators, and component access.
+During flush, lifecycle bindings may supply fresh queries scoped to the
+callback invocation. Detach callbacks query the structure at the start of
+the round. Attach callbacks query the completed structure for that round.
+See [Lifecycle callbacks](structural-mutation.md#lifecycle-callbacks).
+All borrowed rows, ranges, iterators and component references from a
+callback must be released before it returns.
+
+Flush invalidates previously borrowed views. To look up the same entity
+after flush, keep its `entity` handle and call `row` on a fresh query.
+Recompiling or replacing the underlying compiled query also invalidates
+its views.

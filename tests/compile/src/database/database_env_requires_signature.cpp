@@ -1,15 +1,14 @@
+// expected-error: incomplete type .*env_signature_traits<
+
 #include <ant/database.hpp>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
 
 namespace ant { namespace {
 
-auto invalid_env() -> void
+[[maybe_unused]] auto invalid_env(database& db) -> void
 {
-    database database{testing::make_indexed_schema<1>()};
-
-    [[maybe_unused]] auto environment = database.env<testing::component<0>>();
+    db.bind([](env<testing::component<0>>) {});
 }
 
 }} // namespace ant

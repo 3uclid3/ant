@@ -4,194 +4,183 @@
 #include <algorithm>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/change_accumulator.hpp>
-#include <ant/detail/store/catalog.hpp>
-#include <ant/detail/store/entity_registry.hpp>
 
-#include "../store/entity_creator.hpp"
+#include "coalescer_fixture.hpp"
+#include "testing/expect_assert.hpp"
 
 namespace ant::detail { namespace {
 
-struct fixture
+#if ANT_ASSERT_ENABLED
+TEST_CASE("change_coalescer::consume: rejects an accumulator from another schema before clearing it")
 {
-    schema _schema{testing::make_indexed_schema<8>()};
-    entity_registry _entity_registry;
-    catalog _catalog{_schema};
-    entity_creator _creator{_schema, _entity_registry, _catalog};
-    change_coalescer _coalescer{_schema, _entity_registry, _catalog};
-};
+    using scene = testing::scene<"component 0">;
+    coalescer_fixture<scene> ctx;
+    const auto other = scene::make_schema();
+    change_accumulator foreign{other};
+    foreign.emplace_set<testing::component<0>>(42);
+    testing::expect_assert([&] { ctx.coalescer.consume(foreign); }, "accumulator belongs to another database");
+    CHECK_EQ(foreign.size(), 1);
+    CHECK(ctx.coalescer.coalesce().empty());
+}
+#endif
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: destroy entities")
+TEST_CASE("change_coalescer::coalesce: destroy entities")
 {
-    const entity e0 = _entity_registry.create();
-    const entity e1 = _entity_registry.create();
+    coalescer_fixture<testing::scene<"entity e0\nentity e1">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_destroy(e0);
-    accumulator.emplace_destroy(e1);
+    ctx.accumulator.emplace_destroy(ctx.entities.e0);
+    ctx.accumulator.emplace_destroy(ctx.entities.e1);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.destroy_entities.size(), 2);
-    CHECK(std::ranges::any_of(changes.destroy_entities, [e0](const auto& change) { return change.entity == e0; }));
-    CHECK(std::ranges::any_of(changes.destroy_entities, [e1](const auto& change) { return change.entity == e1; }));
+    CHECK(std::ranges::any_of(changes.destroy_entities, [&ctx](const auto& change) { return change.entity == ctx.entities.e0; }));
+    CHECK(std::ranges::any_of(changes.destroy_entities, [&ctx](const auto& change) { return change.entity == ctx.entities.e1; }));
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: destroy prevents any changes on the entity")
+TEST_CASE("change_coalescer::coalesce: destroy prevents any changes on the entity")
 {
-    const entity e0 = _entity_registry.create();
+    coalescer_fixture<testing::scene<"component 0\nentity e0">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_destroy(e0);
-    accumulator.emplace_attach<testing::component<0>>(e0);
-    accumulator.emplace_detach<testing::component<0>>(e0);
+    ctx.accumulator.emplace_destroy(ctx.entities.e0);
+    ctx.accumulator.emplace_attach<testing::component<0>>(ctx.entities.e0);
+    ctx.accumulator.emplace_detach<testing::component<0>>(ctx.entities.e0);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.destroy_entities.size(), 1);
-    CHECK_EQ(changes.destroy_entities[0].entity, e0);
+    CHECK_EQ(changes.destroy_entities[0].entity, ctx.entities.e0);
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: attach")
+TEST_CASE("change_coalescer::coalesce: attach")
 {
-    const entity e0 = _entity_registry.create();
+    coalescer_fixture<testing::scene<"component 0 1\nentity e0">> ctx;
 
     component_bitset expected;
-    expected.set_safe(_schema.meta_of<testing::component<0>>().index);
-    expected.set_safe(_schema.meta_of<testing::component<1>>().index);
+    expected.set_safe(ctx.storage.schema.meta_of<testing::component<0>>().index);
+    expected.set_safe(ctx.storage.schema.meta_of<testing::component<1>>().index);
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_attach<testing::component<0>>(e0);
-    accumulator.emplace_attach<testing::component<1>>(e0, 42);
+    ctx.accumulator.emplace_attach<testing::component<0>>(ctx.entities.e0);
+    ctx.accumulator.emplace_attach<testing::component<1>>(ctx.entities.e0, 42);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
-    CHECK_EQ(coalesced_e.entity, e0);
-    CHECK_EQ(coalesced_e.new_table_index, _catalog.ensure_of(expected));
+    CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.ensure_of(expected));
     CHECK_EQ(coalesced_e.logical_attach_components, expected);
     CHECK(coalesced_e.logical_detach_components.none());
 
     REQUIRE_EQ(coalesced_e.ctors.size(), 2);
-    CHECK_EQ(coalesced_e.ctors[0].meta, &_schema.meta_of<testing::component<0>>());
-    CHECK_EQ(coalesced_e.ctors[1].meta, &_schema.meta_of<testing::component<1>>());
+    CHECK_EQ(coalesced_e.ctors[0].meta, &ctx.storage.schema.meta_of<testing::component<0>>());
+    CHECK_EQ(coalesced_e.ctors[1].meta, &ctx.storage.schema.meta_of<testing::component<1>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: detach")
+TEST_CASE("change_coalescer::coalesce: detach")
 {
-    const entity e0 = _creator.create_entity<0, 1, 2>();
+    coalescer_fixture<testing::scene<"entity e0 0 1 2">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_detach<testing::component<0>>(e0);
-    accumulator.emplace_detach<testing::component<1>>(e0);
+    ctx.accumulator.emplace_detach<testing::component<0>>(ctx.entities.e0);
+    ctx.accumulator.emplace_detach<testing::component<1>>(ctx.entities.e0);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
-    CHECK_EQ(coalesced_e.entity, e0);
-    CHECK_EQ(coalesced_e.new_table_index, _catalog.index_of(component_bitset_of<testing::component<2>>()));
+    CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.index_of(component_bitset_of<testing::component<2>>()));
     CHECK(coalesced_e.logical_attach_components.none());
     CHECK_EQ(coalesced_e.logical_detach_components, component_bitset_of<testing::component<0>, testing::component<1>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: reports only effective component changes")
+TEST_CASE("change_coalescer::coalesce: reports only effective component changes")
 {
-    const entity e0 = _creator.create_entity<0>();
+    coalescer_fixture<testing::scene<"component 1\nentity e0 0">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_attach<testing::component<0>>(e0);
-    accumulator.emplace_detach<testing::component<1>>(e0);
+    ctx.accumulator.emplace_attach<testing::component<0>>(ctx.entities.e0);
+    ctx.accumulator.emplace_detach<testing::component<1>>(ctx.entities.e0);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK(changes.entities[0].logical_attach_components.none());
     CHECK(changes.entities[0].logical_detach_components.none());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: destroying an entity detaches all its components")
+TEST_CASE("change_coalescer::coalesce: destroying an entity detaches all its components")
 {
-    const entity e0 = _creator.create_entity<0, 2>();
+    coalescer_fixture<testing::scene<"entity e0 0 2">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_destroy(e0);
+    ctx.accumulator.emplace_destroy(ctx.entities.e0);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.destroy_entities.size(), 1);
-    CHECK_EQ(changes.destroy_entities[0].entity, e0);
+    CHECK_EQ(changes.destroy_entities[0].entity, ctx.entities.e0);
     CHECK_EQ(changes.destroy_entities[0].logical_detach_components, component_bitset_of<testing::component<0>, testing::component<2>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: detach prevent attach")
+TEST_CASE("change_coalescer::coalesce: detach prevent attach")
 {
-    const entity e0 = _creator.create_entity<0, 1, 2>();
+    coalescer_fixture<testing::scene<"entity e0 0 1 2">> ctx;
 
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_detach<testing::component<0>>(e0);
-    accumulator.emplace_attach<testing::component<0>>(e0);
+    ctx.accumulator.emplace_detach<testing::component<0>>(ctx.entities.e0);
+    ctx.accumulator.emplace_attach<testing::component<0>>(ctx.entities.e0);
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    coalesced_changes changes = ctx.coalesce();
 
     REQUIRE_EQ(changes.entities.size(), 1);
     const coalesced_entity_change& coalesced_e = changes.entities.back();
 
-    CHECK_EQ(coalesced_e.entity, e0);
-    CHECK_EQ(coalesced_e.new_table_index, _catalog.index_of(component_bitset_of<testing::component<1>, testing::component<2>>()));
+    CHECK_EQ(coalesced_e.entity, ctx.entities.e0);
+    CHECK_EQ(coalesced_e.new_table_index, ctx.storage.catalog.index_of(component_bitset_of<testing::component<1>, testing::component<2>>()));
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: set env")
+TEST_CASE("change_coalescer::coalesce: set env")
 {
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_set<testing::component<0>>();
-    accumulator.emplace_set<testing::component<1>>(42);
+    coalescer_fixture<testing::scene<"component 0 1">> ctx;
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    ctx.accumulator.emplace_set<testing::component<0>>();
+    ctx.accumulator.emplace_set<testing::component<1>>(42);
+
+    coalesced_changes changes = ctx.coalesce();
 
     CHECK_EQ(changes.set_envs.size(), 2);
-    CHECK(std::ranges::any_of(changes.set_envs, [this](const auto& change) { return change.ctor.meta == &_schema.meta_of<testing::component<0>>(); }));
-    CHECK(std::ranges::any_of(changes.set_envs, [this](const auto& change) { return change.ctor.meta == &_schema.meta_of<testing::component<1>>(); }));
+    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.storage.schema.meta_of<testing::component<0>>(); }));
+    CHECK(std::ranges::any_of(changes.set_envs, [&ctx](const auto& change) { return change.ctor.meta == &ctx.storage.schema.meta_of<testing::component<1>>(); }));
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: unset env")
+TEST_CASE("change_coalescer::coalesce: unset env")
 {
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_unset<testing::component<0>>();
-    accumulator.emplace_unset<testing::component<1>>();
+    coalescer_fixture<testing::scene<"component 0 1">> ctx;
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    ctx.accumulator.emplace_unset<testing::component<0>>();
+    ctx.accumulator.emplace_unset<testing::component<1>>();
 
-    vector<coalesced_unset_change> expected{{{.meta = &_schema.meta_of<testing::component<0>>()}, {.meta = &_schema.meta_of<testing::component<1>>()}}};
+    coalesced_changes changes = ctx.coalesce();
+
+    vector<coalesced_unset_change> expected{{{.meta = &ctx.storage.schema.meta_of<testing::component<0>>()}, {.meta = &ctx.storage.schema.meta_of<testing::component<1>>()}}};
     CHECK(std::ranges::is_permutation(changes.unset_envs, expected, [](const auto& lhs, const auto& rhs) { return lhs.meta == rhs.meta; }));
 }
 
-TEST_CASE_FIXTURE(fixture, "change_coalescer::coalesce: unset prevent set env")
+TEST_CASE("change_coalescer::coalesce: unset prevent set env")
 {
-    change_accumulator accumulator{_schema};
-    accumulator.emplace_unset<testing::component<0>>();
-    accumulator.emplace_set<testing::component<0>>();
+    coalescer_fixture<testing::scene<"component 0">> ctx;
 
-    _coalescer.consume(accumulator);
-    coalesced_changes changes = _coalescer.coalesce();
+    ctx.accumulator.emplace_unset<testing::component<0>>();
+    ctx.accumulator.emplace_set<testing::component<0>>();
+
+    coalesced_changes changes = ctx.coalesce();
 
     CHECK(changes.set_envs.empty());
 
     REQUIRE_EQ(changes.unset_envs.size(), 1);
-    CHECK_EQ(changes.unset_envs[0].meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(changes.unset_envs[0].meta, &ctx.storage.schema.meta_of<testing::component<0>>());
 }
 
 }} // namespace ant::detail

@@ -1,3 +1,5 @@
+// expected-error: binding reference .*discards qualifiers
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

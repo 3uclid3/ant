@@ -27,10 +27,10 @@ public:
     auto schema() const noexcept -> const ant::schema&;
     auto inspect() const noexcept -> inspector;
 
-    template<typename Component, typename T>
+    template<detail::component_type Component, typename T>
     auto on_attach(T&& func) -> void;
 
-    template<typename Component, typename T>
+    template<detail::component_type Component, typename T>
     auto on_detach(T&& func) -> void;
 
     template<typename T>
@@ -46,7 +46,7 @@ public:
 
 private:
     detail::store _store;
-    detail::lifecycle_registry _lifecycle{_store.schema.range()};
+    detail::lifecycle_registry _lifecycle{_store.schema.component_range()};
 };
 
 inline auto database::schema() const noexcept -> const ant::schema&
@@ -59,14 +59,14 @@ inline auto database::inspect() const noexcept -> inspector
     return inspector(_store);
 }
 
-template<typename Component, typename T>
+template<detail::component_type Component, typename T>
 auto database::on_attach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
     _lifecycle.on_attach<Component>(basic_binding<entity, Component&>(_store, std::forward<T>(func)));
 }
 
-template<typename Component, typename T>
+template<detail::component_type Component, typename T>
 auto database::on_detach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
@@ -89,6 +89,7 @@ auto database::execute(T&& func) -> typename detail::function_traits<T>::return_
 template<typename T>
 auto database::execute(T&& func, change_accumulator& accumulator) -> detail::function_traits<T>::return_type
 {
+    ANT_ASSERT(&accumulator.schema() == &schema(), "accumulator belongs to another database");
     detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
     return arguments.invoke(_store, std::forward<T>(func), accumulator);
 }

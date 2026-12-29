@@ -1,49 +1,26 @@
-function(ant_compile_test name path)
-  set(target ant_compile.${name})
-  if(path STREQUAL "")
-    set(src_file src/${name}.cpp)
-  else()
-    set(src_file src/${path}/${name}.cpp)
-  endif()
-  add_library(${target} OBJECT ${src_file})
-  target_link_libraries(${target}
-    PRIVATE
-      ant_warnings
-      ant::ant
-      ant::testing)
-  set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
-  add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target})
-  set_tests_properties(${name} PROPERTIES LABELS compile)
-endfunction()
-
-function(ant_compile_fail_test name path)
-  set(target ant_compile.${name}.fail)
-  if(path STREQUAL "")
-    set(src_file src/${name}.cpp)
-  else()
-    set(src_file src/${path}/${name}.cpp)
-  endif()
-  add_library(${target} OBJECT ${src_file})
-  target_link_libraries(${target}
-    PRIVATE
-      ant_warnings
-      ant::ant
-      ant::testing)
-  set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
-  add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target})
-  set_tests_properties(${name}
-    PROPERTIES
-      WILL_FAIL TRUE
-      LABELS compile
-  )
-endfunction()
-
-# core
-
 ## typelist
 ant_compile_test(type_list "")
 ant_compile_fail_test(type_list_index_of_not_found "")
 ant_compile_fail_test(type_list_drop_out_of_range "")
+
+## relation
+ant_compile_test(rel_member_cardinality relation)
+ant_compile_test(rel_indirect_base relation)
+ant_compile_fail_test(rel_multiple_bases relation)
+ant_compile_fail_test(rel_duplicate_role relation)
+ant_compile_fail_test(rel_as_component_define_component relation)
+ant_compile_fail_test(rel_as_component_on_attach relation)
+ant_compile_fail_test(rel_as_component_on_detach relation)
+ant_compile_fail_test(rel_as_component_query_required relation)
+ant_compile_fail_test(rel_as_component_query_optional relation)
+ant_compile_fail_test(rel_as_component_query_excluded relation)
+ant_compile_fail_test(rel_as_component_env_required relation)
+ant_compile_fail_test(rel_as_component_env_optional relation)
+ant_compile_fail_test(rel_as_component_changeset_signature relation)
+ant_compile_fail_test(rel_as_component_attach relation)
+ant_compile_fail_test(rel_as_component_detach relation)
+ant_compile_fail_test(rel_as_component_set_env relation)
+ant_compile_fail_test(rel_as_component_unset_env relation)
 
 ## function_traits
 ant_compile_test(function_traits detail/type_traits)
@@ -71,6 +48,16 @@ ant_compile_fail_test(changeset_unsupported_attach changeset)
 ant_compile_fail_test(changeset_unsupported_attach_type changeset)
 ant_compile_fail_test(changeset_unsupported_detach changeset)
 ant_compile_fail_test(changeset_unsupported_detach_type changeset)
+ant_compile_fail_test(changeset_unsupported_link changeset)
+ant_compile_fail_test(changeset_unsupported_link_type changeset)
+ant_compile_fail_test(changeset_link_invalid_relationship changeset)
+ant_compile_fail_test(changeset_link_invalid_role changeset)
+ant_compile_fail_test(changeset_link_repeated_role changeset)
+ant_compile_fail_test(changeset_unsupported_unlink changeset)
+ant_compile_fail_test(changeset_unsupported_unlink_type changeset)
+ant_compile_fail_test(changeset_unlink_invalid_relationship changeset)
+ant_compile_fail_test(changeset_unlink_invalid_role changeset)
+ant_compile_fail_test(changeset_unlink_repeated_role changeset)
 ant_compile_fail_test(changeset_unsupported_set_env changeset)
 ant_compile_fail_test(changeset_unsupported_set_env_type changeset)
 ant_compile_fail_test(changeset_unsupported_unset_env changeset)
@@ -93,12 +80,16 @@ ant_compile_fail_test(env_get_unsupported_required env)
 ant_compile_fail_test(env_get_unsupported_type env)
 
 ## query signature
+ant_compile_fail_test(query_root_empty query)
+ant_compile_fail_test(query_root_optional_only query)
+ant_compile_fail_test(query_root_excluded_only query)
+ant_compile_fail_test(query_duplicate_join query)
 ant_compile_test(query_signature_traits query)
 ant_compile_fail_test(query_signature_traits_duplicate_parameter query)
 ant_compile_fail_test(query_signature_traits_duplicate_type query)
 
-## query mapping
-ant_compile_test(query_mapping_traits detail/type_traits)
+## query layout
+ant_compile_test(query_layout detail/query)
 
 ## query row
 ant_compile_test(query_row_has query)
@@ -111,3 +102,16 @@ ant_compile_fail_test(query_row_get_optional_unsupported_type query)
 ant_compile_fail_test(query_row_get_unsupported_access query)
 ant_compile_fail_test(query_row_get_unsupported_required query)
 ant_compile_fail_test(query_row_get_unsupported_type query)
+
+## query row joins
+ant_compile_test(query_row_join query)
+ant_compile_fail_test(query_join_invalid_role query)
+ant_compile_fail_test(query_nested_join_invalid_role query)
+ant_compile_fail_test(query_row_join_invalid_relationship query)
+ant_compile_fail_test(query_row_join_invalid_role query)
+ant_compile_fail_test(query_row_join_undeclared_relationship query)
+ant_compile_fail_test(query_row_join_undeclared_role query)
+ant_compile_fail_test(query_row_join_nested_from_root query)
+ant_compile_fail_test(query_row_join_ancestor_from_child query)
+ant_compile_fail_test(query_row_get_joined_component_from_root query)
+ant_compile_fail_test(query_row_get_nested_component_from_child query)

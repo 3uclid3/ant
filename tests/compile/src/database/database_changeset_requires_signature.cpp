@@ -1,17 +1,12 @@
-#include <ant/database.hpp>
+// expected-error: incomplete type .*changeset_signature_traits<
 
-#include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/database.hpp>
 
 namespace ant { namespace {
 
-auto invalid_changeset() -> void
+[[maybe_unused]] auto invalid_changeset(database& db) -> void
 {
-    database database{testing::make_indexed_schema<1>()};
-    change_accumulator accumulator{database.schema()};
-
-    [[maybe_unused]] auto changes = database.changeset<create>(accumulator);
+    db.bind([](changeset<create>) {});
 }
 
 }} // namespace ant

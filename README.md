@@ -11,7 +11,7 @@ A database-oriented Entity Component System framework for C++.
 
 ## Requirements
 
-- GCC 16+ (or any C++26-conformant compiler)
+- GCC 16+ with C++26 reflection support (`-freflection`)
 - CMake 3.30+
 
 ## Getting Started
@@ -50,41 +50,97 @@ target_link_libraries(your_target PRIVATE ant::scheduler)
 
 ### Quick Example
 
-Systems declare exactly what they read, write, and mutate through typed signatures. The framework wires everything up at dispatch time.
+Create a database from a schema, record changes in an accumulator, then
+flush them before querying the new entity. The system below updates every
+position that has a velocity. The pointer in the query makes velocity optional.
 
 ```cpp
-using env_signature = ant::env_signature<const clock>;
-using query_signature = ant::query_signature<position, const velocity*>;
-using changeset_signature = ant::changeset_signature<
-    ant::create_entity,
-    ant::attach<position, velocity>,
-    ant::detach<weapon>
->;
+#include <iostream>
+#include <span>
 
-auto my_system(
-    ant::env<env_signature> env,
-    ant::query<query_signature> query,
-    ant::changeset<changeset_signature> changeset) -> void
+#include <ant/database.hpp>
+
+struct position { float x; };
+struct velocity { float x; };
+
+int main()
 {
-    const clock& clk = env.get<clock>();
+    ant::schema::builder schema;
+    schema.define<position>().define<velocity>();
+    ant::database db{schema.build()};
+    ant::change_accumulator changes{db.schema()};
 
-    for (auto& row : query)
-    {
-        position& pos = row.get<position>();
-        const velocity* vel = row.get<velocity>(); // optional component
+    using spawn = ant::changeset_of<ant::create, ant::attach<position, velocity>>;
+    db.execute([](spawn cs) {
+        auto e = cs.create();
+        cs.attach<position>(e, 2.0f);
+        cs.attach<velocity>(e, 5.0f);
+    }, changes);
+    db.flush(std::span{&changes, 1});
 
-        if (vel && (pos.x + vel->x > 10.0f * clk.delta_time))
+    db.execute([](ant::query_of<position, const velocity*> movers) {
+        for (auto row : movers)
         {
-            pos.x += vel->x;
-            changeset.detach<weapon>(row.entity());
+            auto& pos = row.get<position>();
+            if (const auto* vel = row.get<velocity>())
+            {
+                pos.x += vel->x;
+            }
+            std::cout << pos.x << '\n'; // 7
         }
-    }
-
-    ant::entity e = changeset.create_entity();
-    changeset.attach<position>(e, 0.0f, 0.0f, 0.0f);
-    changeset.attach<velocity>(e, 5.0f, 0.0f, 0.0f);
+    });
 }
 ```
+
+### Relationships
+
+A relationship declares two roles. Here each child has at most one parent,
+and a parent can have many children. A join names the role to visit, so
+joining `child` selects parents and gives each parent a range of children.
+
+```cpp
+#include <iostream>
+#include <span>
+
+#include <ant/database.hpp>
+
+struct parent;
+struct child;
+struct parenthood : ant::rel<ant::one<parent>, ant::many<child>> {};
+struct age { int years; };
+
+int main()
+{
+    ant::schema::builder schema;
+    schema.define<parenthood>().define<age>();
+    ant::database db{schema.build()};
+    ant::change_accumulator changes{db.schema()};
+
+    using setup = ant::changeset_of<ant::create, ant::attach<age>, ant::link<parenthood>>;
+    db.execute([](setup cs) {
+        auto p = cs.create();
+        auto c = cs.create();
+        cs.attach<age>(c, 8);
+        cs.link<parenthood, parent, child>(p, c);
+    }, changes);
+    db.flush(std::span{&changes, 1});
+
+    using families = ant::query_of<ant::join<parenthood, child, const age>>;
+    db.execute([](families parents) {
+        for (auto family : parents)
+        {
+            for (auto member : family.join<parenthood, child>())
+            {
+                std::cout << member.get<age>().years << '\n'; // 8
+            }
+        }
+    });
+}
+```
+
+Only parents with at least one child carrying `age` match this query.
+The reverse join, `ant::join<parenthood, parent>`, gives each matching
+child a single parent row.
 
 ## Design
 
@@ -96,12 +152,14 @@ Explicit, typed access declarations are the groundwork for automatic task graph 
 
 Normative architecture documentation:
 
+- [Relationships](docs/architecture/relation.md)
 - [Query lifecycle](docs/architecture/query-lifecycle.md)
 - [Structural mutation](docs/architecture/structural-mutation.md)
 
 ## Testing
 
 See [Testing ant](docs/testing.md) for test organization, commands, and conventions.
+[Test scenes](docs/testing.md#scenes) generate a schema from component, entity, and relationship declarations and populate a test backend. For a schema alone, use `ant::testing::scene<"component 0 1">::make_schema()`.
 
 ## License
 

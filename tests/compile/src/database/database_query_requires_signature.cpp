@@ -1,15 +1,14 @@
+// expected-error: incomplete type .*query_signature_traits<
+
 #include <ant/database.hpp>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
 
 namespace ant { namespace {
 
-auto invalid_query() -> void
+[[maybe_unused]] auto invalid_query(database& db) -> void
 {
-    database database{testing::make_indexed_schema<1>()};
-
-    [[maybe_unused]] auto query = database.compile_query<testing::component<0>>();
+    db.bind([](query<testing::component<0>>) {});
 }
 
 }} // namespace ant

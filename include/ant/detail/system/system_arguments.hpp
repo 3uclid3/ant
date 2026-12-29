@@ -1,7 +1,7 @@
 #pragma once
 
 #include <ant/changeset.hpp>
-#include <ant/detail/query/query_compiler.hpp>
+#include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/store/store.hpp>
 #include <ant/detail/type_traits/function_traits.hpp>
 #include <ant/detail/type_traits/system_traits.hpp>
@@ -87,7 +87,7 @@ template<typename... Parameters>
 template<typename ArgumentSignature>
 auto system_arguments<type_list<Parameters...>>::argument<query<ArgumentSignature>>::get(detail::store& store) -> query<ArgumentSignature>
 {
-    query_compiler::recompile<ArgumentSignature>(store.catalog, compiled);
+    compiled.compile(store.catalog);
     return compiled.query();
 }
 
@@ -129,9 +129,13 @@ auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& f
     return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
         auto& parameter = std::get<I>(_tuple);
         if constexpr (std::tuple_element_t<I, arguments>::require_accumulator)
+        {
             return parameter.get(store, accumulator);
+        }
         else
+        {
             return parameter.get(store);
+        }
     }()...);
 }
 

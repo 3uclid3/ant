@@ -1,3 +1,5 @@
+// expected-error: cannot convert .*component.* to .*component[*].* in return
+
 #include <ant/env.hpp>
 
 namespace ant { namespace {

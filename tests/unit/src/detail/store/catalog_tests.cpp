@@ -4,11 +4,8 @@
 #include <algorithm>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/component/component_bitset.hpp>
-#include <ant/detail/store/entity_registry.hpp>
-
-#include "entity_creator.hpp"
 
 namespace ant::detail { namespace {
 
@@ -35,10 +32,8 @@ struct fixture
         }
     }
 
-    schema _schema{testing::make_indexed_schema<16>()};
-    entity_registry _entity_registry;
+    schema _schema{testing::scene<"component 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15">::make_schema()};
     catalog _catalog{_schema};
-    entity_creator _creator{_schema, _entity_registry, _catalog};
 };
 
 TEST_CASE_FIXTURE(fixture, "catalog::ensure_of: create and retrieve table index matching components")
@@ -55,6 +50,22 @@ TEST_CASE_FIXTURE(fixture, "catalog::ensure_of: create and retrieve table index 
 
     const auto& table = _catalog.at(first_idx);
     CHECK_EQ(table.components(), components);
+}
+
+TEST_CASE_FIXTURE(fixture, "catalog: trailing zero bits do not change table identity")
+{
+    const auto components = component_bitset_of<testing::component<0>>();
+    auto padded = components;
+    const auto extra = GENERATE(component_bitset::size_type{1}, component_bitset::bits_per_block * 3, component_bitset::inplace_capacity + component_bitset::bits_per_block);
+    padded.resize(components.size() + extra);
+
+    const auto index = _catalog.ensure_of(padded);
+    REQUIRE_NE(index, catalog::npos);
+    CHECK_EQ(_catalog.at(index).components(), components);
+    CHECK_EQ(_catalog.index_of(components), index);
+    CHECK_EQ(_catalog.index_of(padded), index);
+    CHECK_EQ(_catalog.ensure_of(components), index);
+    CHECK_EQ(_catalog.size(), 1u);
 }
 
 TEST_CASE_FIXTURE(fixture, "catalog::index_of: returns npos for non-existing table")
@@ -125,6 +136,29 @@ TEST_CASE_FIXTURE(fixture, "catalog::for_each: no matches when required componen
     _catalog.for_each(required, [&found](std::size_t idx [[maybe_unused]], const auto& table [[maybe_unused]]) {
         found = true;
     });
+
+    CHECK_FALSE(found);
+}
+
+TEST_CASE("catalog::for_each: an empty schema cannot match a required component")
+{
+    const auto types = schema::builder{}.build();
+    catalog tables{types};
+    bool found = false;
+
+    tables.for_each(component_bitset_of<testing::component<0>>(), [&](std::size_t, const table&) { found = true; });
+
+    CHECK_FALSE(found);
+}
+
+TEST_CASE_FIXTURE(fixture, "catalog::for_each: a required component outside the schema range rules out an otherwise matching table")
+{
+    auto required = component_bitset_of<testing::component<0>>();
+    _catalog.ensure_of(required);
+    required.set_safe(_schema.component_range());
+    bool found = false;
+
+    _catalog.for_each(required, [&](std::size_t, const table&) { found = true; });
 
     CHECK_FALSE(found);
 }

@@ -1,3 +1,5 @@
+// expected-error: No binding function arguments found
+
 #include <ant/detail/type_traits/binding_traits.hpp>
 
 #include <ant.testing/component.hpp>

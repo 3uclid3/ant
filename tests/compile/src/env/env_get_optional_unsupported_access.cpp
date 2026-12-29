@@ -1,3 +1,5 @@
+// expected-error: invalid conversion from .*const .*component[*]
+
 #include <ant/env.hpp>
 
 namespace ant { namespace {

@@ -7,8 +7,8 @@ namespace ant::detail {
 env_registry::env_registry(const schema& sch)
     : _schema(sch)
 {
-    _sparse.resize(sch.range(), component_npos);
-    _components.resize(sch.range());
+    _sparse.resize(sch.component_range(), component_npos);
+    _components.resize(sch.component_range());
 }
 
 env_registry::~env_registry()
@@ -61,7 +61,7 @@ auto env_registry::set(component_construct ctor) -> void
 
 auto env_registry::unset(const component_meta& meta) -> void
 {
-    ANT_ASSERT(_schema.get().is_defined(meta.index), "component undefined");
+    ANT_ASSERT(_schema.get().is_component_defined(meta.index), "component undefined");
 
     const std::size_t dense_index = _sparse[meta.index];
 

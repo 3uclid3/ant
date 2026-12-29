@@ -2,10 +2,17 @@
 
 #include <optional>
 
+#include <ant/component/component_bitset.hpp>
 #include <ant/component/component_index.hpp>
 #include <ant/component/component_meta.hpp>
 #include <ant/detail/component/component_meta.hpp>
 #include <ant/detail/core/containers.hpp>
+#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_meta.hpp>
+#include <ant/rel.hpp>
+#include <ant/rel_traits.hpp>
+#include <ant/relation/relation_index.hpp>
+#include <ant/relation/relation_meta.hpp>
 
 namespace ant {
 
@@ -14,14 +21,13 @@ struct component_options
     std::optional<std::size_t> stride_per_block;
 };
 
-inline constexpr component_options default_component_options{};
+struct relation_options
+{
+};
 
 class schema
 {
 public:
-    using meta_type = component_meta;
-    using size_type = component_index;
-
     class builder
     {
     public:
@@ -34,14 +40,23 @@ public:
         auto operator=(const builder&) -> builder& = delete;
 
         template<typename T>
-        auto define(const component_options& options = default_component_options) -> builder&;
+        auto define() -> builder&;
+
+        template<detail::component_type T>
+        auto define_component(const component_options& options) -> builder&;
+
+        template<typename T>
+        requires(detail::is_rel_v<T>)
+        auto define_relation(const relation_options& options) -> builder&;
 
         auto build() -> schema;
 
     private:
-        auto define_impl(const component_options& options, meta_type&& meta) -> void;
+        auto define_impl(const component_options& options, component_meta&& meta) -> void;
+        auto define_impl(const relation_options& options, relation_meta&& meta) -> void;
 
-        detail::vector<meta_type> _metas;
+        detail::vector<component_meta> _components;
+        detail::vector<relation_meta> _relations;
     };
 
 public:
@@ -53,55 +68,99 @@ public:
 
     template<typename T>
     [[nodiscard]] auto is_defined() const noexcept -> bool;
-    [[nodiscard]] auto is_defined(size_type index) const noexcept -> bool;
 
     template<typename T>
-    [[nodiscard]] auto meta_of() const noexcept -> const meta_type&;
-    [[nodiscard]] auto meta_of(size_type index) const noexcept -> const meta_type&;
+    [[nodiscard]] auto meta_of() const noexcept -> std::conditional_t<detail::is_rel_v<T>, const relation_meta&, const component_meta&>;
 
-    [[nodiscard]] auto empty() const noexcept -> bool;
-    [[nodiscard]] auto count() const noexcept -> size_type;
-    [[nodiscard]] auto range() const noexcept -> size_type; // max component_index + 1
+    [[nodiscard]] auto is_component_defined(component_index index) const noexcept -> bool;
+    [[nodiscard]] auto is_relation_defined(relation_index index) const noexcept -> bool;
+
+    [[nodiscard]] auto component_meta_of(component_index index) const noexcept -> const component_meta&;
+    [[nodiscard]] auto relation_meta_of(relation_index index) const noexcept -> const relation_meta&;
+
+    [[nodiscard]] auto rel_member_component_bitset() const noexcept -> const component_bitset&;
+    [[nodiscard]] auto rel_member_relation(component_index member) const noexcept -> const relation_meta&;
+
+    [[nodiscard]] auto component_empty() const noexcept -> bool;
+    [[nodiscard]] auto component_count() const noexcept -> component_index;
+    [[nodiscard]] auto component_range() const noexcept -> component_index; // max component_index + 1
+
+    [[nodiscard]] auto relation_empty() const noexcept -> bool;
+    [[nodiscard]] auto relation_count() const noexcept -> relation_index;
+    [[nodiscard]] auto relation_range() const noexcept -> relation_index; // max relation_index + 1
 
 private:
     schema() noexcept = default;
 
-    detail::vector<meta_type> _dense;
-    detail::vector<meta_type*> _sparse;
+    component_bitset _components;
+    detail::vector<component_meta> _component_dense;
+    detail::vector<component_meta*> _component_sparse;
+
+    component_bitset _rel_member_components;
+    detail::unordered_map<component_index, relation_index> _rel_member_relations;
+
+    detail::vector<relation_meta> _relation_dense;
+    detail::vector<relation_meta*> _relation_sparse;
 };
 
 template<typename T>
-inline auto schema::builder::define(const component_options& options) -> builder&
+auto schema::builder::define() -> builder&
+{
+    if constexpr (detail::is_rel_v<T>)
+    {
+        static constexpr relation_options default_options{};
+        return define_relation<T>(default_options);
+    }
+    else
+    {
+        static constexpr component_options default_options{};
+        return define_component<T>(default_options);
+    }
+}
+
+template<detail::component_type T>
+auto schema::builder::define_component(const component_options& options) -> builder&
 {
     define_impl(options, detail::make_component_meta<T>());
     return *this;
 }
 
 template<typename T>
-inline auto schema::is_defined() const noexcept -> bool
+requires(detail::is_rel_v<T>)
+auto schema::builder::define_relation(const relation_options& options) -> builder&
 {
-    return is_defined(component_index_of<T>());
+    define<detail::rel_member<T, typename rel_traits<T>::first::role>>();
+    define<detail::rel_member<T, typename rel_traits<T>::second::role>>();
+
+    define_impl(options, detail::make_relation_meta<T>());
+
+    return *this;
 }
 
 template<typename T>
-inline auto schema::meta_of() const noexcept -> const meta_type&
+auto schema::is_defined() const noexcept -> bool
 {
-    return meta_of(component_index_of<T>());
+    if constexpr (detail::is_rel_v<T>)
+    {
+        return is_relation_defined(relation_index_of<T>());
+    }
+    else
+    {
+        return is_component_defined(component_index_of<T>());
+    }
 }
 
-inline auto schema::empty() const noexcept -> bool
+template<typename T>
+auto schema::meta_of() const noexcept -> std::conditional_t<detail::is_rel_v<T>, const relation_meta&, const component_meta&>
 {
-    return count() == 0;
-}
-
-inline auto schema::count() const noexcept -> size_type
-{
-    return _dense.size();
-}
-
-inline auto schema::range() const noexcept -> size_type
-{
-    return _dense.empty() ? 0 : _dense.back().index + 1;
+    if constexpr (detail::is_rel_v<T>)
+    {
+        return relation_meta_of(relation_index_of<T>());
+    }
+    else
+    {
+        return component_meta_of(component_index_of<T>());
+    }
 }
 
 } // namespace ant

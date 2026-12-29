@@ -1,16 +1,14 @@
 cmake_minimum_required(VERSION 3.30)
 project(ant VERSION 0.1.0 LANGUAGES CXX)
 
-#
-set(CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # warning
 add_library(ant_warnings INTERFACE)
 target_compile_options(ant_warnings INTERFACE
-  $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic -Werror>
-  $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wall -Wextra -Wpedantic -Werror>
-  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+  "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Werror>"
+  "$<$<CXX_COMPILER_ID:MSVC>:/W4;/WX>"
 )
 
 # ant
@@ -39,7 +37,8 @@ target_sources(ant
       include/ant/memory.hpp
       include/ant/query.hpp
       include/ant/query_fwd.hpp
-      include/ant/query_iterator.hpp
+      include/ant/rel.hpp
+      include/ant/rel_traits.hpp
       include/ant/schema.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
@@ -47,6 +46,11 @@ target_sources(ant
       include/ant/component/component_meta.hpp
       include/ant/component/component_name.hpp
       include/ant/component/component_vtable.hpp
+      include/ant/relation/relation_bitset.hpp
+      include/ant/relation/relation_end.hpp
+      include/ant/relation/relation_index.hpp
+      include/ant/relation/relation_meta.hpp
+      include/ant/relation/relation_name.hpp
       include/ant/detail/changeset/change.hpp
       include/ant/detail/changeset/change_accumulator_consumer.hpp
       include/ant/detail/changeset/change_coalescer.hpp
@@ -63,6 +67,10 @@ target_sources(ant
       include/ant/detail/core/containers.hpp
       include/ant/detail/core/dynamic_bitset.hpp
       include/ant/detail/core/memory.hpp
+      include/ant/detail/relation/rel_member.hpp
+      include/ant/detail/relation/relation_index.hpp
+      include/ant/detail/relation/relation_meta.hpp
+      include/ant/detail/relation/relation_vtable.hpp
       include/ant/detail/core/type_indexer.hpp
       include/ant/detail/store/catalog.hpp
       include/ant/detail/store/entity_location.hpp
@@ -72,19 +80,21 @@ target_sources(ant
       include/ant/detail/store/store.hpp
       include/ant/detail/store/table.hpp
       include/ant/detail/store/table_column.hpp
-      include/ant/detail/query/query_compiler.hpp
+      include/ant/detail/query/compiled_query.hpp
       include/ant/detail/query/query_cursor.hpp
-      include/ant/detail/query/query_mapping.hpp
+      include/ant/detail/query/matches_query.hpp
+      include/ant/detail/query/query_layout.hpp
       include/ant/detail/type_traits/binding_traits.hpp
       include/ant/detail/type_traits/changeset_signature_traits.hpp
       include/ant/detail/type_traits/function_traits.hpp
-      include/ant/detail/type_traits/query_mapping_traits.hpp
       include/ant/detail/type_traits/query_signature_traits.hpp
+      include/ant/detail/type_traits/rel_traits_impl.hpp
       include/ant/detail/type_traits/signature_traits.hpp
       include/ant/signature/changeset_signature.hpp
       include/ant/signature/changeset_signature_traits.hpp
       include/ant/signature/env_signature.hpp
       include/ant/signature/env_signature_traits.hpp
+      include/ant/signature/query_join_signature_traits.hpp
       include/ant/signature/query_signature.hpp
       include/ant/signature/query_signature_traits.hpp
   PRIVATE
@@ -96,12 +106,13 @@ target_sources(ant
     src/detail/component/component_index.cpp
     src/detail/core/assert.cpp
     src/detail/core/memory.cpp
+    src/detail/relation/relation_index.cpp
     src/detail/store/catalog.cpp
     src/detail/store/entity_registry.cpp
     src/detail/store/env_registry.cpp
     src/detail/store/table.cpp
     src/detail/store/table_column.cpp
-    src/detail/query/query_compiler.cpp
+    src/detail/query/compiled_query.cpp
     src/detail/query/query_cursor.cpp
     src/database.cpp
     src/schema.cpp
@@ -122,6 +133,7 @@ endif()
 
 if(ANT_BUILD_TESTS)
   enable_testing()
+  include(cmake/AntTests.cmake)
   add_subdirectory(tests)
 endif()
 

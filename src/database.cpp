@@ -1,7 +1,10 @@
 #include <ant/database.hpp>
 
+#include <algorithm>
+
 #include <ant/detail/changeset/change_coalescer.hpp>
 #include <ant/detail/changeset/change_executor.hpp>
+#include <ant/detail/core/assert.hpp>
 
 namespace ant {
 
@@ -12,6 +15,12 @@ database::database(ant::schema schema)
 
 auto database::flush(std::span<change_accumulator> accumulators) -> void
 {
+    // Validate the entire batch before consuming any pending constructors.
+    ANT_ASSERT(std::ranges::all_of(accumulators, [this](const change_accumulator& accumulator) {
+                   return &accumulator.schema() == &schema();
+               }),
+               "accumulator belongs to another database");
+
     detail::change_coalescer coalescer(_store.schema, _store.entities, _store.catalog);
 
     for (change_accumulator& accumulator : accumulators)

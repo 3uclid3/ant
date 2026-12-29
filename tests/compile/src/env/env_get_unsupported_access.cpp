@@ -1,3 +1,5 @@
+// expected-error: binding reference .*discards qualifiers
+
 #include <ant/env.hpp>
 
 namespace ant { namespace {

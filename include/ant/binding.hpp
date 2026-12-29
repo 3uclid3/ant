@@ -5,11 +5,15 @@
 #include <ant/change_accumulator.hpp>
 #include <ant/changeset.hpp>
 #include <ant/component.hpp>
-#include <ant/detail/query/query_compiler.hpp>
+#include <ant/detail/core/assert.hpp>
+#include <ant/detail/query/compiled_query.hpp>
+#include <ant/detail/query/query_layout.hpp>
 #include <ant/detail/store/store.hpp>
 #include <ant/detail/type_traits/binding_traits.hpp>
 #include <ant/env.hpp>
 #include <ant/query.hpp>
+#include <ant/relation/relation_bitset.hpp>
+#include <ant/signature/query_join_signature_traits.hpp>
 #include <ant/type_list.hpp>
 
 namespace ant {
@@ -25,6 +29,9 @@ struct binding_descriptor
 
         component_bitset attaches;
         component_bitset detaches;
+
+        relation_bitset links;
+        relation_bitset unlinks;
 
         component_bitset sets;
         component_bitset unsets;
@@ -111,7 +118,7 @@ private:
     {
         auto get(detail::store& store, change_accumulator& accumulator) -> query<Signature>;
 
-        compiled_query<Signature> compiled;
+        detail::compiled_query<Signature> compiled;
     };
 
 private:
@@ -148,6 +155,9 @@ constexpr auto binding_descriptor::changeset_descriptor::describe() -> binding_d
     descriptor.attaches = component_bitset_of<typename signature_traits::attach>();
     descriptor.detaches = component_bitset_of<typename signature_traits::detach>();
 
+    descriptor.links = relation_bitset_of<typename signature_traits::link>();
+    descriptor.unlinks = relation_bitset_of<typename signature_traits::unlink>();
+
     descriptor.sets = component_bitset_of<typename signature_traits::set_env>();
     descriptor.unsets = component_bitset_of<typename signature_traits::unset_env>();
 
@@ -182,8 +192,8 @@ template<typename... Signature>
 constexpr auto binding_descriptor::queries_descriptor::describe(type_list<Signature...>) -> binding_descriptor::queries_descriptor
 {
     binding_descriptor::queries_descriptor descriptor;
-    ([&descriptor] {
-        using signature_traits = query_signature_traits<Signature>;
+    const auto add_part = [&descriptor](auto traits) {
+        using signature_traits = decltype(traits);
         using included = type_list_concat_t<typename signature_traits::required, typename signature_traits::optional>;
 
         using read_types = type_list_transform_t<std::remove_const, type_list_filter_t<detail::is_read, included>>;
@@ -193,14 +203,25 @@ constexpr auto binding_descriptor::queries_descriptor::describe(type_list<Signat
         descriptor.reads |= component_bitset_of<read_types>();
         descriptor.writes |= component_bitset_of<write_types>();
         descriptor.excludes |= component_bitset_of<excluded_types>();
-    }(),
-     ...);
+    };
+
+    (add_part(query_signature_traits<Signature>{}), ...);
+
+    using joins = type_list_fold_concat_t<typename query_signature_traits<Signature>::flatten_joined...>;
+    if constexpr (type_list_size_v<joins> != 0)
+    {
+        descriptor.reads |= component_bitset_of<type_list_transform_t<detail::query_join_member, joins>>();
+        [&add_part]<typename... Join>(type_list<Join...>) {
+            (add_part(query_join_signature_traits<Join>{}), ...);
+        }(joins{});
+    }
+
     return descriptor;
 }
 
 inline auto binding_descriptor::changeset_descriptor::is_valid() const noexcept -> bool
 {
-    return create || destroy || attaches.any() || detaches.any() || sets.any() || unsets.any();
+    return create || destroy || attaches.any() || detaches.any() || links.any() || unlinks.any() || sets.any() || unsets.any();
 }
 
 inline auto binding_descriptor::env_descriptor::is_valid() const noexcept -> bool
@@ -267,7 +288,7 @@ template<typename... Supplied>
 template<typename Signature>
 auto basic_binding<Supplied...>::fn_argument<query<Signature>>::get(detail::store& store, [[maybe_unused]] change_accumulator& accumulator) -> query<Signature>
 {
-    detail::query_compiler::recompile<Signature>(store.catalog, compiled);
+    compiled.compile(store.catalog);
     return compiled.query();
 }
 
@@ -289,6 +310,7 @@ auto basic_binding<Supplied...>::is_ready() const noexcept -> bool
 template<typename... Supplied>
 auto basic_binding<Supplied...>::invoke(change_accumulator& accumulator, Supplied... supplied) -> void
 {
+    ANT_ASSERT(&accumulator.schema() == &_store->schema, "accumulator belongs to another database");
     _fn(*_store, accumulator, std::forward<Supplied>(supplied)...);
 }
 
