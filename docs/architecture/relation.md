@@ -216,9 +216,9 @@ links or joined rows.
 After flush, changing links while an entity remains in an already selected
 archetype is observed by a freshly constructed query. Adding the first link or
 removing the final link attaches or detaches hidden membership and can move an
-entity to another table. Newly matching tables require recompilation; the
-compiled query does not refresh itself. Bindings request recompilation before
-supplying a query, while direct callers request it explicitly, as specified by
+entity to another table. A new matching table requires recompilation.
+`database::execute` prepares queries for each call, and reusable bindings
+check for new tables before supplying queries. See
 [Query lifecycle](query-lifecycle.md).
 
 ## Lifetime and invalidation
