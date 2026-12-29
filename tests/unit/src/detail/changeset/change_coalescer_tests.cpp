@@ -337,6 +337,45 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: a one-to-one 
     CHECK(coalescer.coalesce().empty());
 }
 
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: repeating an existing one-to-one link produces no changes")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.a, entities.b);
+    CHECK(coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one replacement retains the driver in place")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.a, entities.second);
+    accumulator.emplace_unlink<assignment, driver, vehicle>(entities.a, entities.b);
+    auto changes = coalesce();
+
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    const auto& update = changes.relation_one_end_changes.front();
+    CHECK_EQ(update.owner, entities.a);
+    CHECK_EQ(update.partner, entities.second);
+    CHECK_EQ(update.rel_member, component_index_of<driver_member>());
+    REQUIRE_EQ(changes.entities.size(), 2);
+    const auto old = std::ranges::find(changes.entities, entities.b, &coalesced_entity_change::entity);
+    REQUIRE_NE(old, changes.entities.end());
+    CHECK_EQ(old->logical_detach_components, component_bitset_of<vehicle_member>());
+    CHECK_EQ(construct_member<vehicle_member>(storage.schema, changes, entities.second).related, entities.a);
+}
+
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one replacement retains the vehicle after driver destruction")
+{
+    accumulator.emplace_destroy(entities.a);
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.second, entities.b);
+    auto changes = coalesce();
+
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    const auto& update = changes.relation_one_end_changes.front();
+    CHECK_EQ(update.owner, entities.b);
+    CHECK_EQ(update.partner, entities.second);
+    CHECK_EQ(update.rel_member, component_index_of<vehicle_member>());
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(construct_member<driver_member>(storage.schema, changes, entities.second).related, entities.b);
+}
+
 TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink detaches both memberships of an existing one-to-one pair")
 {
     accumulator.emplace_unlink<assignment, driver, vehicle>(entities.a, entities.b);

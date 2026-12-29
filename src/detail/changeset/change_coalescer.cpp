@@ -316,6 +316,43 @@ auto change_coalescer::coalesce_one_to_one_relations() -> void
             continue;
         }
 
+        auto can_link = [this](entity owner, [[maybe_unused]] entity partner, const relation_end_meta& end) {
+            const auto loc = _entity_registry.locate(owner);
+            if (loc == entity_location::invalid || !_catalog.at(loc.table).components().test(end.rel_member))
+            {
+                return true;
+            }
+
+            const auto it = _changing_entities.find(owner);
+            if (it != _changing_entities.end() && it->second.detach_components.test(end.rel_member))
+            {
+                return true;
+            }
+
+            ANT_ASSERT(end.vtable.read(_catalog.at(loc.table), loc.row).front() == partner, "Endpoint already linked to a different partner");
+            return false;
+        };
+
+        auto link_end = [this](entity owner, entity partner, const relation_end_meta& end) {
+            auto& changing = _changing_entities[owner];
+            if (changing.detach_components.test(end.rel_member))
+            {
+                changing.detach_components.reset_safe(end.rel_member);
+                _changes.relation_one_end_changes.push_back({
+                    .rel_member = end.rel_member,
+                    .owner = owner,
+                    .partner = partner,
+                    .update = end.vtable.replace,
+                });
+                return;
+            }
+
+            changing.attach_components.set_safe(end.rel_member);
+            changing.attach_component_ctors.emplace_back(end.vtable.construct(
+                _schema.component_meta_of(end.rel_member),
+                std::span{&partner, 1}));
+        };
+
         for (const auto& [first, second] : links->link_first_to_second)
         {
             if (is_being_destroyed(first, second) || relation.unlinks.contains({first, second}))
@@ -323,24 +360,13 @@ auto change_coalescer::coalesce_one_to_one_relations() -> void
                 continue;
             }
 
-            ANT_ASSERT_CODE(const auto loc_first = _entity_registry.locate(first));
-            ANT_ASSERT_CODE(const auto loc_second = _entity_registry.locate(second));
+            if (!can_link(first, second, member_on_first) || !can_link(second, first, member_on_second))
+            {
+                continue;
+            }
 
-            ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(member_on_first.rel_member));
-            ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(member_on_second.rel_member));
-
-            auto& changing_first = _changing_entities[first];
-            auto& changing_second = _changing_entities[second];
-
-            changing_first.attach_components.set_safe(member_on_first.rel_member);
-            changing_first.attach_component_ctors.emplace_back(member_on_first.vtable.construct(
-                _schema.component_meta_of(member_on_first.rel_member),
-                std::span{&second, 1}));
-
-            changing_second.attach_components.set_safe(member_on_second.rel_member);
-            changing_second.attach_component_ctors.emplace_back(member_on_second.vtable.construct(
-                _schema.component_meta_of(member_on_second.rel_member),
-                std::span{&first, 1}));
+            link_end(first, second, member_on_first);
+            link_end(second, first, member_on_second);
         }
     }
 }

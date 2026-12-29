@@ -10,7 +10,7 @@ under `<extension>/tests/`.
 | --- | --- | --- |
 | Core unit tests | [tests/unit/src](../tests/unit/src/) | Runtime unit tests using doctest. |
 | Core compile-time API tests | [tests/compile/src](../tests/compile/src/) | Checks that supported API usage compiles and unsupported usage fails to compile. |
-| Core integration tests | `tests/integration/` (to be created) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
+| Core integration tests | [tests/integration/src](../tests/integration/src/) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
 | Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation and backend interface tests using doctest. |
 | Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
 
@@ -22,7 +22,7 @@ checks in the [core backend tests](../tests/unit/src/detail/store/scene_backend_
 This lets the testing library suite run without access to Ant's internal
 registry or tables.
 
-Each unit suite owns its `src/main.cpp`. The entry point defines
+Each runtime suite owns its `src/main.cpp`. The entry point defines
 `DOCTEST_CONFIG_IMPLEMENT` and calls
 [`ant::testing::install_default_assert_handler()`](../testing/include/ant.testing/doctest.hpp)
 before running doctest. This reports failed Ant assertions as fatal test
@@ -43,6 +43,7 @@ For focused runs, select tests by name or suite label:
 ```sh
 ctest --test-dir build -R <name> --output-on-failure
 ctest --test-dir build -L unit --output-on-failure
+ctest --test-dir build -L integration --output-on-failure
 ctest --test-dir build -L compile --output-on-failure
 ```
 
@@ -57,7 +58,7 @@ ctest --test-dir build/testing/tests -R '^scene parser:' --output-on-failure
 Run the full test suite before finishing a code change.
 
 [Shared CMake helpers](../cmake/AntTests.cmake) register doctest suites
-with `ant_add_unit_tests` and compile-time cases with `ant_compile_test`
+with `ant_add_unit_tests` or `ant_add_integration_tests` and compile-time cases with `ant_compile_test`
 or `ant_compile_fail_test`. Register core compile cases in
 [tests/compile/CMakeLists.txt](../tests/compile/CMakeLists.txt).
 CTest builds these targets on demand, so a normal
@@ -212,7 +213,7 @@ using pair = testing::scene<header + testing::scene_text{"entity a\\nentity b"}>
 `ant::entity` handles in declaration order. For example, the result of
 `family::setup(backend)` has members `owner`, `existing` and `added`. A
 backend may be temporary. The underlying storage must outlive use of the
-handles. The database backend is deferred.
+handles.
 
 Setup calls the following operations in order. Entity arguments before
 `build` are zero-based declaration indices.
@@ -221,6 +222,21 @@ Setup calls the following operations in order. Entity arguments before
 2. `attach<testing::component<I>>(owner, value)` receives each component.
 3. `link<Relation>(first, second)` receives each link.
 4. `build(std::span<entity> handles)` writes actual handles in declaration order.
+
+#### Database setup
+
+Use [`testing::database_scene_backend`](../testing/include/ant.testing/database_scene_backend.hpp)
+to load a scene through the public database API. The backend records entity
+creation, component attachments and links in its own accumulator and flushes
+once before returning the named handles.
+
+```cpp
+database db{family::make_schema()};
+const auto entities = family::setup(testing::database_scene_backend{db});
+```
+
+Declare initial links in the scene. Keep the operations under test and their
+flushes visible in the test body.
 
 #### Core test fixtures
 

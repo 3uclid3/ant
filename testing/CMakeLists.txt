@@ -15,6 +15,7 @@ target_sources(ant_testing
       include
     FILES
       include/ant.testing/component.hpp
+      include/ant.testing/database_scene_backend.hpp
       include/ant.testing/doctest.hpp
       include/ant.testing/detail/scene/description.hpp
       include/ant.testing/detail/scene/parser.hpp
@@ -26,6 +27,7 @@ target_sources(ant_testing
       include/ant.testing/system.hpp
   PRIVATE
     src/component.cpp
+    src/database_scene_backend.cpp
 )
 
 if(ANT_BUILD_TESTS)
