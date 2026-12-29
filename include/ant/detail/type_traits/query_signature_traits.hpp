@@ -91,7 +91,7 @@ struct remove_exclude
 template<typename T>
 struct remove_exclude<exclude<T>>
 {
-    using type = T;
+    using type = std::remove_const_t<T>;
 };
 
 template<typename Lhs, typename Rhs>

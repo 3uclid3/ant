@@ -22,7 +22,7 @@ using layout_scene = testing::scene<relations + Text>;
 
 TEST_CASE("query_layout::build: requires membership and rejects excluded tables")
 {
-    using signature = query_signature<const component<0>, exclude<component<1>>, join<relation, child, component<2>>>;
+    using signature = query_signature<const component<0>, exclude<const component<1>>, join<relation, child, component<2>>>;
 
     using scene = layout_scene<R"(
         entity plain 0
@@ -45,6 +45,23 @@ TEST_CASE("query_layout::build: requires membership and rejects excluded tables"
 
     REQUIRE_EQ(tables.size(), 1);
     CHECK_EQ(tables[0], &storage.catalog.at(selected));
+}
+
+TEST_CASE("query_layout::build: unfiltered joins select only tables with reciprocal membership")
+{
+    using scene = layout_scene<R"(
+        entity owner
+        entity related
+        entity unrelated 0
+        link family owner related
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
+    query_layout<query_signature<join<relation, child>>> layout;
+    layout.build(storage.catalog);
+
+    const auto joined = layout.view().sublayout<relation, child>();
+    REQUIRE_EQ(joined.tables().size(), 1u);
+    CHECK_EQ(joined.tables()[0], &storage.catalog.at(storage.entities.locate(entities.related).table));
 }
 
 TEST_CASE("query_layout::column: maps components and membership for each table")

@@ -1,12 +1,18 @@
 #include <ant/binding.hpp>
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <iterator>
 #include <memory>
+#include <span>
 #include <type_traits>
+#include <vector>
 
 #include <ant.testing/component.hpp>
+#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/database.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
 #include <ant/detail/relation/rel_member.hpp>
 #include <ant/relation/relation_bitset.hpp>
@@ -269,7 +275,7 @@ TEST_CASE("binding_descriptor::describe: joined required and optional components
 
 TEST_CASE("binding_descriptor::describe: nested joins aggregate access and exclusions with the root query")
 {
-    using employer = join<employment, company, const testing::component<4>, testing::component<5>, exclude<testing::component<6>>>;
+    using employer = join<employment, company, const testing::component<4>, testing::component<5>, exclude<const testing::component<6>>>;
     using families = query_of<const testing::component<0>, exclude<testing::component<1>>, join<parenthood, child, testing::component<2>, exclude<testing::component<3>>, employer>>;
     const auto bd = binding_descriptor::describe<decltype([](families) {})>();
 
@@ -456,6 +462,64 @@ TEST_CASE_FIXTURE(binding_fixture<"component 1\nentity initial 0">, "binding::in
     b.invoke(accumulator);
 
     CHECK_EQ(row_count, 2u);
+}
+
+TEST_CASE("binding::invoke: cached nested joins follow link changes between invocations")
+{
+    using scene = testing::scene<R"(
+        relation parenthood one:parent many:child
+        entity root
+        entity middle
+        entity first
+        entity second
+    )">;
+    using parent = parenthood::first_role;
+    using families = query_of<join<parenthood, child, join<parenthood, child>>>;
+    database db{scene::make_schema()};
+    const auto entities = scene::setup(testing::database_scene_backend{db});
+    change_accumulator changes{db.schema()};
+    std::size_t root_count = 0;
+    std::vector<entity> leaves;
+    auto collect = db.bind([&](families roots) {
+        root_count = 0;
+        leaves.clear();
+        for (auto root : roots)
+        {
+            ++root_count;
+            CHECK_EQ(root.entity(), entities.root);
+            for (auto branch : root.join<parenthood, child>())
+            {
+                CHECK_EQ(branch.entity(), entities.middle);
+                for (auto leaf : branch.join<parenthood, child>())
+                {
+                    leaves.push_back(leaf.entity());
+                }
+            }
+        }
+    });
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 0u);
+    CHECK(leaves.empty());
+
+    changes.emplace_link<parenthood, parent, child>(entities.root, entities.middle);
+    changes.emplace_link<parenthood, parent, child>(entities.middle, entities.first);
+    db.flush(std::span{&changes, 1});
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 1u);
+    CHECK_EQ(leaves, std::vector{entities.first});
+
+    changes.emplace_link<parenthood, parent, child>(entities.middle, entities.second);
+    db.flush(std::span{&changes, 1});
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 1u);
+    CHECK(std::ranges::is_permutation(leaves, std::array{entities.first, entities.second}));
+
+    changes.emplace_unlink<parenthood, parent, child>(entities.middle, entities.first);
+    changes.emplace_unlink<parenthood, parent, child>(entities.middle, entities.second);
+    db.flush(std::span{&changes, 1});
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 0u);
+    CHECK(leaves.empty());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: supports move-only callable state")

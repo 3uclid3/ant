@@ -1,9 +1,13 @@
 #include <ant/query.hpp>
 #include <doctest/doctest.h>
 
+#include <algorithm>
+#include <array>
 #include <iterator>
+#include <ranges>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
@@ -390,21 +394,19 @@ TEST_CASE("query_rows::iterator: advances past related entities with excluded co
     )">;
     auto [storage, entities] = scene_store<scene>{};
 
-    using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, exclude<testing::component<2>>>>;
+    using signature = query_signature<testing::component<0>, join<iterator_relation, child, testing::component<1>, exclude<const testing::component<2>>>>;
     compiled_query<signature> compiled{storage.catalog};
     auto q = compiled.query();
     auto row = q.row(entities.root);
     REQUIRE(row.has_value());
 
     auto joined = row->join<iterator_relation, child>();
-    auto it = joined.begin();
-    REQUIRE_NE(it, joined.end());
-    const auto previous = (*it).entity();
-
-    ++it;
-    REQUIRE_NE(it, joined.end());
-    CHECK_NE((*it).entity(), previous);
-    CHECK(((*it).entity() == entities.first || (*it).entity() == entities.second));
+    std::vector<entity> matches;
+    for (auto related : joined)
+    {
+        matches.push_back(related.entity());
+    }
+    CHECK(std::ranges::is_permutation(matches, std::array{entities.first, entities.second}));
 }
 
 TEST_CASE("query_rows::iterator: reaches end after trailing nonmatches")
@@ -669,6 +671,37 @@ TEST_CASE("query_rows::row: rejects a child whose nested join fails")
 
     auto joined = row->join<iterator_relation, child>();
     CHECK_FALSE(joined.row(entities.failing).has_value());
+}
+
+TEST_CASE("query_row::join: sibling many joins expose independent ranges on a single root")
+{
+    using scene = query_scene<R"(
+        entity root
+        entity first
+        entity second
+        entity third
+        entity fourth
+
+        link iterator_relation root first
+        link iterator_relation root second
+        link nested_relation root third
+        link nested_relation root fourth
+    )">;
+    auto [storage, entities] = scene_store<scene>{};
+    using signature = query_signature<join<iterator_relation, child>, join<nested_relation, child>>;
+    compiled_query<signature> compiled{storage.catalog};
+    auto roots = compiled.query();
+    REQUIRE_EQ(std::ranges::distance(roots), 1);
+    auto root = *roots.begin();
+    CHECK_EQ(root.entity(), entities.root);
+
+    auto left = root.join<iterator_relation, child>();
+    auto right = root.join<nested_relation, child>();
+    const auto ids = std::views::transform([](auto row) { return row.entity(); });
+    const auto first = left | ids | std::ranges::to<std::vector>();
+    const auto second = right | ids | std::ranges::to<std::vector>();
+    CHECK(std::ranges::is_permutation(first, std::array{entities.first, entities.second}));
+    CHECK(std::ranges::is_permutation(second, std::array{entities.third, entities.fourth}));
 }
 
 TEST_CASE("query_row::join: traverses nested many joins")

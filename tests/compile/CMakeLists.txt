@@ -80,6 +80,10 @@ ant_compile_fail_test(env_get_unsupported_required env)
 ant_compile_fail_test(env_get_unsupported_type env)
 
 ## query signature
+ant_compile_fail_test(query_root_empty query)
+ant_compile_fail_test(query_root_optional_only query)
+ant_compile_fail_test(query_root_excluded_only query)
+ant_compile_fail_test(query_duplicate_join query)
 ant_compile_test(query_signature_traits query)
 ant_compile_fail_test(query_signature_traits_duplicate_parameter query)
 ant_compile_fail_test(query_signature_traits_duplicate_type query)

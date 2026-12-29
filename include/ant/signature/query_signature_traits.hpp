@@ -41,7 +41,7 @@ struct query_signature_traits<query_signature<Parameters...>>
     static constexpr bool is_joined = type_list_contains_v<type_list<Rel, Role>, type_list_transform_t<detail::remove_joined_parameters, joined>>;
 
     template<typename T>
-    static constexpr bool is_excluded = type_list_contains_v<T, excluded>;
+    static constexpr bool is_excluded = type_list_contains_v<std::remove_const_t<T>, excluded>;
 
     static_assert(detail::is_component_list_v<type_list_concat_t<required, optional, excluded>>,
                   "query_signature_traits: a relationship cannot be used as a component, use join instead");
