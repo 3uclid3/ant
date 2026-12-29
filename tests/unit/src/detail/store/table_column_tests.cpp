@@ -197,6 +197,29 @@ TEST_CASE_FIXTURE(fixture, "table_column::emplace_back: construct component")
     check_operations({.ctor = size});
 }
 
+TEST_CASE_FIXTURE(fixture, "table_column::replace: destroys and reconstructs only the selected component")
+{
+    emplace_indexed(3);
+
+    _column.replace(1, make_component_construct<component_t>(_meta));
+
+    check_operations({.ctor = 1, .dtor = 1});
+    REQUIRE_EQ(_column.size(), 3u);
+    CHECK_EQ(_column.at<component_t>(1).value, 0u);
+    CHECK_EQ(_column.at<component_t>(2).value, 2u);
+}
+
+TEST_CASE("table_column::replace: a default attachment value-initializes a trivial component")
+{
+    const auto meta = make_component_meta<int>();
+    table_column column{meta};
+    column.emplace_back(make_component_construct<int>(meta, 42));
+
+    column.replace(0, make_component_construct<int>(meta));
+
+    CHECK_EQ(column.at<int>(0), 0);
+}
+
 TEST_CASE_FIXTURE(fixture, "table_column::splice_back: relocate component")
 {
     constexpr std::size_t size = 10;

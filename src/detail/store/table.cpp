@@ -65,24 +65,18 @@ auto table::insert(entity e, std::span<component_construct> ctors) -> std::size_
     return _sparse_rows[index];
 }
 
-auto table::splice_swap_back(entity e, table& source) -> spliced
+auto table::replace(std::size_t row, std::span<component_construct> ctors) -> void
 {
-    std::array<std::byte, sizeof(component_construct) * 256> buffer;
-    std::pmr::monotonic_buffer_resource mbr{buffer.data(), buffer.size(), pmr::get_default_resource()};
-    std::pmr::vector<component_construct> ctors(&mbr);
-    ctors.reserve(_columns.size());
-
-    for (std::size_t i = 0; i < _columns.size(); ++i)
+    for (auto& ctor : ctors)
     {
-        ctors.emplace_back(component_construct{nullptr, &_columns[i].meta()});
+        const auto column = column_of(ctor.meta->index);
+        ANT_ASSERT(column != npos, "replacement component not found");
+        _columns[column].replace(row, std::move(ctor));
     }
-
-    return splice_swap_back(e, source, ctors);
 }
 
 auto table::splice_swap_back(entity e, table& source, std::span<component_construct> ctors) -> spliced
 {
-    ANT_ASSERT(ctors.size() == _columns.size(), "ctors count mismatch");
     ANT_ASSERT(source.contains(e), "entity not found in source");
 
     const auto index = entity_traits::to_index(e);
@@ -96,25 +90,35 @@ auto table::splice_swap_back(entity e, table& source, std::span<component_constr
     _sparse_rows[index] = _rows.size();
     _rows.push_back(e);
 
-    for (std::size_t c = 0; c < _columns.size(); ++c)
+    const auto source_row = source._sparse_rows[index];
+    for (auto& column : _columns)
     {
-        table_column& column = _columns[c];
         const auto src_col_idx = source.column_of(column.meta().index);
-        if (src_col_idx != npos)
+        if (!ctors.empty() && ctors.front().meta->index == column.meta().index)
         {
-            column.splice_back(source._columns[src_col_idx], source._sparse_rows[index]);
+            column.emplace_back(std::move(ctors.front()));
+            ctors = ctors.subspan(1);
+            if (src_col_idx != npos)
+            {
+                source._columns[src_col_idx].swap_and_pop(source_row);
+            }
+        }
+        else if (src_col_idx != npos)
+        {
+            column.splice_back(source._columns[src_col_idx], source_row);
         }
         else
         {
-            column.emplace_back(std::move(ctors[c]));
+            column.emplace_back();
         }
     }
+    ANT_ASSERT(ctors.empty(), "unmatched component constructors");
 
     for (table_column& src_column : source._columns)
     {
         if (!_components.test(src_column.meta().index))
         {
-            src_column.swap_and_pop(source._sparse_rows[index]);
+            src_column.swap_and_pop(source_row);
         }
     }
 

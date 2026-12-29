@@ -69,17 +69,21 @@ auto table_column::emplace_back(component_construct ctor) -> std::size_t
     ensure_capacity(_size + 1);
 
     const std::size_t index = _size++;
-
-    if (ctor.fn)
-    {
-        ctor.fn(at_raw(index));
-    }
-    else if (_meta->vtable.default_construct)
-    {
-        _meta->vtable.default_construct(at_raw(index));
-    }
-
+    construct(at_raw(index), ctor);
     return index;
+}
+
+auto table_column::replace(std::size_t index, component_construct ctor) -> void
+{
+    ANT_ASSERT(index < _size, "Out of bounds");
+    ANT_ASSERT(ctor.meta == _meta, "mismatched component_meta");
+
+    void* slot = at_raw(index);
+    if (_meta->vtable.destroy)
+    {
+        _meta->vtable.destroy(slot);
+    }
+    construct(slot, ctor);
 }
 
 auto table_column::splice_back(table_column& source, std::size_t source_index) -> std::size_t
@@ -143,6 +147,18 @@ auto table_column::ensure_capacity(std::size_t capacity) -> void
     if (capacity > current_capacity)
     {
         _blocks.push_back(static_cast<std::byte*>(allocate(_meta->stride * _meta->stride_per_block, _meta->alignment)));
+    }
+}
+
+auto table_column::construct(void* dst, component_construct& ctor) -> void
+{
+    if (ctor.fn)
+    {
+        ctor.fn(dst);
+    }
+    else if (_meta->vtable.default_construct)
+    {
+        _meta->vtable.default_construct(dst);
     }
 }
 

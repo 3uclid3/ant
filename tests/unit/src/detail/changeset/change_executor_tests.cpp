@@ -576,6 +576,31 @@ TEST_CASE_FIXTURE(fixture<"component 1\nentity e0 0=42">, "change_executor::exec
     check_entity<0, 1>(entities.e0, 42, 24);
 }
 
+TEST_CASE_FIXTURE(two_component_conflict_scenario_fixture, "change_executor::execute: replacing a component in place preserves the row without callbacks")
+{
+    const auto location = _entity_registry.locate(entities.target);
+    emplace_attach<0>(entities.target, 42);
+
+    execute();
+
+    CHECK_EQ(attaches, 0);
+    CHECK_EQ(detaches, 0);
+    CHECK_EQ(_entity_registry.locate(entities.target), location);
+    check_entity<0, 1>(entities.target, 42, 11);
+    check_entity<0, 1>(entities.survivor, 20, 21);
+}
+
+TEST_CASE_FIXTURE(swap_scenario_fixture, "change_executor::execute: default replacement during migration preserves the swapped entity")
+{
+    _accumulator.emplace_attach<testing::component<0>>(entities.target);
+    emplace_attach<1>(entities.target, 24);
+
+    execute();
+
+    check_entity<0, 1>(entities.target, 0, 24);
+    check_entity<0>(entities.survivor, 20);
+}
+
 TEST_CASE_FIXTURE(fixture<"component 0\nentity target">, "change_executor::execute: detaching an absent component leaves a componentless entity without a row")
 {
     emplace_detach<0>(entities.target);
@@ -585,6 +610,20 @@ TEST_CASE_FIXTURE(fixture<"component 0\nentity target">, "change_executor::execu
     REQUIRE(_entity_registry.contains(entities.target));
     CHECK_EQ(_entity_registry.locate(entities.target), entity_location::invalid);
     CHECK(_catalog.empty());
+}
+
+TEST_CASE_FIXTURE(fixture<"entity e0 0=42">, "change_executor::execute: detaching the last component leaves the same entity available for attachment")
+{
+    emplace_detach<0>(entities.e0);
+    execute();
+
+    REQUIRE(_entity_registry.contains(entities.e0));
+    REQUIRE_EQ(_entity_registry.locate(entities.e0), entity_location::invalid);
+
+    emplace_attach<0>(entities.e0, 24);
+    execute();
+
+    check_entity<0>(entities.e0, 24);
 }
 
 TEST_CASE_FIXTURE(fixture<"entity e0 0 1">, "change_executor::execute: detach all erase entity from catalog")

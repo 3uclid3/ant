@@ -571,40 +571,36 @@ auto change_coalescer::coalesce_relations() -> void
 
 auto change_coalescer::coalesce_entities() -> void
 {
+    const component_bitset empty_components{};
     for (auto&& [e, coalesce_e] : _changing_entities)
     {
-        if (coalesce_e.attach_components.none() && coalesce_e.detach_components.none())
+        const auto loc = _entity_registry.locate(e);
+        const auto& old_components = loc == entity_location::invalid ? empty_components : _catalog.at(loc.table).components();
+        auto& logical_detach_components = coalesce_e.detach_components;
+        logical_detach_components &= old_components;
+
+        auto& ctors = coalesce_e.attach_component_ctors;
+        if (ctors.empty() && logical_detach_components.none())
         {
             continue;
         }
 
-        const auto loc = _entity_registry.locate(e);
-
-        const component_bitset old_components = loc == entity_location::invalid ? component_bitset{} : _catalog.at(loc.table).components();
-
-        component_bitset logical_attach_components = coalesce_e.attach_components;
+        auto& logical_attach_components = coalesce_e.attach_components;
         logical_attach_components.and_not(old_components);
-        component_bitset logical_detach_components = coalesce_e.detach_components & old_components;
-
-        component_bitset bitset = old_components;
-        bitset |= logical_attach_components;
-        bitset.and_not(logical_detach_components);
-
-        vector<component_construct> ctors{std::move(coalesce_e.attach_component_ctors)};
-        ctors.reserve(bitset.count());
-        bitset.for_each_set([this, &coalesce_e, &ctors](std::size_t component_index) {
-            if (!coalesce_e.attach_components.test(component_index))
-            {
-                ctors.emplace_back(component_construct{.meta = &_schema.component_meta_of(component_index)});
-            }
-        });
-        ANT_ASSERT(ctors.size() == bitset.count(), "ctors size ({}) does not match bitset count ({})", ctors.size(), bitset.count());
+        auto new_table_index = loc.table;
+        if (logical_attach_components.any() || logical_detach_components.any())
+        {
+            auto new_components = old_components;
+            new_components |= logical_attach_components;
+            new_components.and_not(logical_detach_components);
+            new_table_index = _catalog.ensure_of(std::move(new_components));
+        }
 
         std::ranges::sort(ctors, [](const auto& a, const auto& b) { return a.meta->index < b.meta->index; });
 
         _changes.entities.push_back(
             {.entity = e,
-             .new_table_index = _catalog.ensure_of(bitset),
+             .new_table_index = new_table_index,
              .ctors = std::move(ctors),
              .logical_attach_components = std::move(logical_attach_components),
              .logical_detach_components = std::move(logical_detach_components)});

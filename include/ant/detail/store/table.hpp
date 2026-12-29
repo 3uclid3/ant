@@ -38,8 +38,9 @@ public:
     auto contains(entity e) const noexcept -> bool;
     auto insert(entity e) -> std::size_t;
     auto insert(entity e, std::span<component_construct> ctors) -> std::size_t; // ctors are invalid after this call
-    auto splice_swap_back(entity e, table& source) -> spliced;
-    auto splice_swap_back(entity e, table& source, std::span<component_construct> ctors) -> spliced; // ctors are invalid after this call
+    auto replace(std::size_t row, std::span<component_construct> ctors) -> void;
+    // Constructors are sorted by component index. Omitted columns retain their source value or default construct.
+    auto splice_swap_back(entity e, table& source, std::span<component_construct> ctors = {}) -> spliced;
     auto erase_swap_back(entity e) -> entity;
 
     template<typename T>

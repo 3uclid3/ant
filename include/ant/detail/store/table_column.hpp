@@ -23,6 +23,7 @@ public:
 
     auto emplace_back() -> std::size_t;
     auto emplace_back(component_construct ctor) -> std::size_t;
+    auto replace(std::size_t index, component_construct ctor) -> void;
     auto splice_back(table_column& source, std::size_t source_index) -> std::size_t;
     auto swap_and_pop(std::size_t index) noexcept -> void;
 
@@ -39,6 +40,7 @@ public:
 
 private:
     auto ensure_capacity(std::size_t capacity) -> void;
+    auto construct(void* dst, component_construct& ctor) -> void;
     auto relocate(void* dst, void* src) noexcept -> void;
 
     auto at_raw(std::size_t index) const noexcept -> const void*;

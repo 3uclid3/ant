@@ -107,6 +107,11 @@ auto change_executor::execute_entities(coalesced_changes& changes) -> void
         {
             erase_entity(change.entity, location);
         }
+        else if (change.new_table_index == location.table)
+        {
+            table_at(location.table).replace(location.row, change.ctors);
+            continue;
+        }
         else
         {
             new_location.row = move_entity(change.entity, location, change.new_table_index, change.ctors);
