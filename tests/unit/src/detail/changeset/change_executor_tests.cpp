@@ -136,9 +136,11 @@ auto relation_fixture::related(entity owner) const -> const auto&
     return storage.catalog.at(location.table).at<Member>(location.row).related;
 }
 
-auto replace_parent(table& target, std::size_t row, entity partner) -> void
+auto replace_parent(table& target, std::size_t row, std::span<const entity> inserts, std::span<const entity> removes) -> void
 {
-    target.at<child_member>(row).related = partner;
+    REQUIRE_EQ(inserts.size(), 1);
+    CHECK(removes.empty());
+    target.at<child_member>(row).related = inserts.front();
 }
 
 auto replace_children(table& target, std::size_t row, std::span<const entity> inserts, std::span<const entity> removes) -> void
@@ -380,9 +382,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_executor::execute: distinct relation
     const auto new_mentor = storage.entities.create();
     const auto owner = creator.create_entity(child_member{original}, mentee_member{original});
     changes.relation_one_end_changes.push_back({component_index_of<child_member>(), owner, new_parent, replace_parent});
-    changes.relation_one_end_changes.push_back({component_index_of<mentee_member>(), owner, new_mentor, [](table& target, std::size_t row, entity partner) {
-                                                    target.at<mentee_member>(row).related = partner;
-                                                }});
+    changes.relation_one_end_changes.push_back({component_index_of<mentee_member>(), owner, new_mentor, storage.schema.meta_of<mentorship>().second.vtable.replace});
 
     executor.execute(changes, accumulator);
 

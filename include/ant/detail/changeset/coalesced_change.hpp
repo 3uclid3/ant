@@ -29,8 +29,7 @@ struct coalesced_entity_change
     component_bitset logical_detach_components;
 };
 
-using update_one_fn = void (*)(table&, std::size_t, entity);
-using update_many_fn = void (*)(table&, std::size_t, std::span<const entity>, std::span<const entity>);
+using update_relation_fn = void (*)(table&, std::size_t, std::span<const entity>, std::span<const entity>);
 
 struct coalesced_relation_one_end_change
 {
@@ -38,7 +37,7 @@ struct coalesced_relation_one_end_change
     entity owner;
 
     entity partner;
-    update_one_fn update;
+    update_relation_fn update;
 };
 
 struct coalesced_relation_many_end_change
@@ -48,7 +47,7 @@ struct coalesced_relation_many_end_change
 
     vector<entity> inserts;
     vector<entity> removes;
-    update_many_fn update;
+    update_relation_fn update;
 };
 
 using coalesced_set_change = set_change;

@@ -400,11 +400,29 @@ auto change_coalescer::coalesce_one_to_many_relations() -> void
                 const auto loc = _entity_registry.locate(second);
                 if (loc == entity_location::invalid || !_catalog.at(loc.table).components().test(meta.second.rel_member))
                 {
+                    auto& changing_second = _changing_entities[second];
+                    changing_second.attach_components.set_safe(meta.second.rel_member);
+                    changing_second.attach_component_ctors.emplace_back(meta.second.vtable.construct(
+                        _schema.component_meta_of(meta.second.rel_member),
+                        std::span{&first, 1}));
                     return false;
                 }
 
-                ANT_ASSERT(meta.second.vtable.read(_catalog.at(loc.table), loc.row).front() == first, "Child already linked to a different parent");
-                return true;
+                const auto it = _changing_entities.find(second);
+                if (it == _changing_entities.end() || !it->second.detach_components.test(meta.second.rel_member))
+                {
+                    ANT_ASSERT(meta.second.vtable.read(_catalog.at(loc.table), loc.row).front() == first, "Child already linked to a different parent");
+                    return true;
+                }
+
+                it->second.detach_components.reset_safe(meta.second.rel_member);
+                _changes.relation_one_end_changes.push_back({
+                    .rel_member = meta.second.rel_member,
+                    .owner = second,
+                    .partner = first,
+                    .update = meta.second.vtable.replace,
+                });
+                return false;
             });
             if (seconds.empty())
             {
@@ -423,15 +441,6 @@ auto change_coalescer::coalesce_one_to_many_relations() -> void
                 changing_first.attach_component_ctors.emplace_back(meta.first.vtable.construct(
                     _schema.component_meta_of(meta.first.rel_member),
                     seconds));
-            }
-
-            for (entity second : seconds)
-            {
-                auto& changing_second = _changing_entities[second];
-                changing_second.attach_components.set_safe(meta.second.rel_member);
-                changing_second.attach_component_ctors.emplace_back(meta.second.vtable.construct(
-                    _schema.component_meta_of(meta.second.rel_member),
-                    std::span{&first, 1}));
             }
         }
     }

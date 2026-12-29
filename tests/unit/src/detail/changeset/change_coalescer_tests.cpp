@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <span>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/schema.hpp>
@@ -652,6 +653,81 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unl
     CHECK_EQ(update.owner, owner);
     CHECK(std::ranges::is_permutation(update.removes, std::array{removed, destroyed}));
     CHECK(std::ranges::equal(update.inserts, std::array{added}));
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: reparenting updates all three retained memberships in place")
+{
+    const entity moving = add_child();
+    add_child();
+    const entity destination = creator.create_entity<0>(parent_member{});
+    const entity sibling = creator.create_entity<0>(child_member{});
+    creator.link<parenthood, parent, child>(destination, sibling);
+
+    accumulator.emplace_link<parenthood, parent, child>(destination, moving);
+    coalescer.consume(accumulator);
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, moving);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    CHECK(changes.entities.empty());
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    const auto& update = changes.relation_one_end_changes.front();
+    CHECK_EQ(update.owner, moving);
+    CHECK_EQ(update.rel_member, component_index_of<child_member>());
+    CHECK_EQ(update.partner, destination);
+    REQUIRE(update.update);
+    const auto loc = registry.locate(moving);
+    update.update(tables.at(loc.table), loc.row, std::span{&update.partner, 1}, {});
+    CHECK_EQ(tables.at(loc.table).at<child_member>(loc.row).related, destination);
+
+    const auto& collections = changes.relation_many_end_changes;
+    REQUIRE_EQ(collections.size(), 2);
+    const auto from = std::ranges::find(collections, owner, &coalesced_relation_many_end_change::owner);
+    const auto to = std::ranges::find(collections, destination, &coalesced_relation_many_end_change::owner);
+    REQUIRE_NE(from, collections.end());
+    REQUIRE_NE(to, collections.end());
+    CHECK(std::ranges::equal(from->removes, std::array{moving}));
+    CHECK(from->inserts.empty());
+    CHECK(std::ranges::equal(to->inserts, std::array{moving}));
+    CHECK(to->removes.empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: reparenting the last child to a fresh parent moves only the parent memberships")
+{
+    const entity moving = add_child();
+    const entity destination = registry.create();
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, moving);
+    accumulator.emplace_link<parenthood, parent, child>(destination, moving);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    CHECK(changes.relation_many_end_changes.empty());
+    REQUIRE_EQ(changes.entities.size(), 2);
+    const auto from = std::ranges::find(changes.entities, owner, &coalesced_entity_change::entity);
+    REQUIRE_NE(from, changes.entities.end());
+    CHECK_EQ(from->logical_detach_components, component_bitset_of<parent_member>());
+    const auto member = construct_member<parent_member>(changes, destination);
+    CHECK(std::ranges::equal(member.related, std::array{moving}));
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    CHECK_EQ(changes.relation_one_end_changes.front().owner, moving);
+    CHECK_EQ(changes.relation_one_end_changes.front().partner, destination);
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: reparenting after destroying the old parent retains the child membership")
+{
+    const entity moving = add_child();
+    const entity destination = registry.create();
+    accumulator.emplace_destroy(owner);
+    accumulator.emplace_link<parenthood, parent, child>(destination, moving);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    const auto member = construct_member<parent_member>(changes, destination);
+    CHECK(std::ranges::equal(member.related, std::array{moving}));
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    CHECK_EQ(changes.relation_one_end_changes.front().owner, moving);
+    CHECK_EQ(changes.relation_one_end_changes.front().partner, destination);
 }
 
 TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's membership")

@@ -113,7 +113,7 @@ auto change_executor::execute_relation_one_end_changes(coalesced_changes& change
         const entity_location location = _store.entities.locate(change.owner);
         ANT_ASSERT(location != entity_location::invalid);
 
-        change.update(_store.catalog.at(location.table), location.row, change.partner);
+        change.update(_store.catalog.at(location.table), location.row, std::span{&change.partner, 1}, {});
     }
 
     changes.relation_one_end_changes.clear();
