@@ -24,6 +24,26 @@ namespace ant { namespace {
     cs.detach<testing::component<0>>(entity{0});
 }
 
+struct parent;
+struct child;
+struct parenthood : rel<one<parent>, many<child>>
+{};
+
+[[maybe_unused]] auto test_link(changeset_of<link<parenthood>> cs) -> void;
+[[maybe_unused]] auto test_unlink(changeset_of<unlink<parenthood>> cs) -> void;
+
+auto test_link(changeset_of<link<parenthood>> cs) -> void
+{
+    cs.link<parenthood, parent, child>(entity{0}, entity{1});
+    cs.link<parenthood, child, parent>(entity{1}, entity{0});
+}
+
+auto test_unlink(changeset_of<unlink<parenthood>> cs) -> void
+{
+    cs.unlink<parenthood, parent, child>(entity{0}, entity{1});
+    cs.unlink<parenthood, child, parent>(entity{1}, entity{0});
+}
+
 [[maybe_unused]] auto set_env(changeset_of<set_env<testing::component<0>>> cs) -> void
 {
     cs.set_env<testing::component<0>>();
