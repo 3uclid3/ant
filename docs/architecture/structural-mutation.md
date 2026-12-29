@@ -26,11 +26,12 @@ change; this document does not otherwise specify component access.
 
 ## Batches and changesets
 
-**API status.** The batch API below is approved target architecture. The
-current API still takes an `ant::change_accumulator` constructed from
+**Current API.** Applications construct `ant::change_accumulator` from
 `db.schema()`, as shown in the [README](../../README.md#quick-example).
 
-Applications obtain reusable `ant::batch` objects from `db.make_batch()`.
+**Approved target.** `ant::change_accumulator` will move to
+`ant::detail::change_accumulator` and become an implementation detail.
+Applications will obtain reusable `ant::batch` objects from `db.make_batch()`.
 Pass a batch to `database::execute` when the system requests a changeset.
 A reusable binding takes its batch at each invocation. Supply the batches
 to `database::flush` in the order in which it should consume them.
@@ -61,7 +62,7 @@ void populate(ant::database& db)
 
 ### Ownership and borrowing
 
-Each batch privately owns a `detail::change_accumulator` that holds pending
+Each batch privately owns an `ant::detail::change_accumulator` that holds pending
 operations and their temporary construction data. Internal code and unit
 tests can record and inspect changes directly on the accumulator. The public
 batch exposes neither the accumulator nor unrestricted recording operations.
