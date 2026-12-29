@@ -30,6 +30,8 @@ private:
     auto execute_envs(coalesced_changes& changes) -> void;
     auto execute_destroy_entities(coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void;
     auto execute_entities(coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void;
+    auto execute_relation_one_end_changes(coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void;
+    auto execute_relation_many_end_changes(coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void;
 
     // insert/erase from table and relocate if necessary with entity_registry
     auto insert_entity(entity e, std::size_t table, std::span<component_construct> ctors) -> std::size_t;

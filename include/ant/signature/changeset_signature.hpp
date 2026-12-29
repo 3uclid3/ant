@@ -16,6 +16,14 @@ template<typename... Types>
 struct detach
 {};
 
+template<typename... Relations>
+struct link
+{};
+
+template<typename... Relations>
+struct unlink
+{};
+
 template<typename... Types>
 struct set_env
 {};

@@ -16,6 +16,8 @@ struct changeset_signature_traits<changeset_signature<Parameters...>>
 
     using attach = type_list_transform_t<detail::remove_attach, type_list_filter_t<detail::is_attach, flatten>>;
     using detach = type_list_transform_t<detail::remove_detach, type_list_filter_t<detail::is_detach, flatten>>;
+    using link = type_list_transform_t<detail::remove_link, type_list_filter_t<detail::is_link, flatten>>;
+    using unlink = type_list_transform_t<detail::remove_unlink, type_list_filter_t<detail::is_unlink, flatten>>;
     using set_env = type_list_transform_t<detail::remove_set_env, type_list_filter_t<detail::is_set_env, flatten>>;
     using unset_env = type_list_transform_t<detail::remove_unset_env, type_list_filter_t<detail::is_unset_env, flatten>>;
 
@@ -27,6 +29,12 @@ struct changeset_signature_traits<changeset_signature<Parameters...>>
 
     template<typename T>
     static constexpr bool can_detach = type_list_contains_v<T, detach>;
+
+    template<typename T>
+    static constexpr bool can_link = type_list_contains_v<T, link>;
+
+    template<typename T>
+    static constexpr bool can_unlink = type_list_contains_v<T, unlink>;
 
     template<typename T>
     static constexpr bool can_set_env = type_list_contains_v<T, set_env>;

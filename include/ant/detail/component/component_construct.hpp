@@ -4,7 +4,6 @@
 #include <tuple>
 
 #include <ant/detail/component/component_meta.hpp>
-#include <ant/schema.hpp>
 
 namespace ant::detail {
 
@@ -17,13 +16,13 @@ struct component_construct
 };
 
 template<typename T, typename... Args>
-auto make_component_construct(const schema& schema, Args&&... args) -> component_construct
+auto make_component_construct(const component_meta& meta, Args&&... args) -> component_construct
 {
     if constexpr (sizeof...(Args) == 0)
     {
         return {
             .fn = nullptr, // handled by meta.vtable
-            .meta = &schema.meta_of<T>(),
+            .meta = &meta,
         };
     }
     else
@@ -32,7 +31,7 @@ auto make_component_construct(const schema& schema, Args&&... args) -> component
             .fn = [tuple = std::make_tuple(std::forward<Args>(args)...)](void* ptr) {
                 std::apply([ptr](auto&&... arg) { std::construct_at(static_cast<T*>(ptr), std::move(arg)...); }, tuple);
             },
-            .meta = &schema.meta_of<T>(),
+            .meta = &meta,
         };
     }
 }

@@ -79,6 +79,7 @@ IndentCaseBlocks: false
 IndentCaseLabels: false
 IndentPPDirectives: AfterHash
 IndentWidth: 4
+InsertBraces: true
 IndentWrappedFunctionNames: false
 IndentRequiresClause: false
 KeepEmptyLinesAtTheStartOfBlocks: false

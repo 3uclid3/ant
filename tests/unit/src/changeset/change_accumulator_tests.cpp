@@ -2,133 +2,128 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
+
+#include "testing/scene_store.hpp"
 
 namespace ant::detail { namespace {
 
-struct fixture
+template<testing::scene_text Text>
+struct fixture : scene_store<testing::scene<Text>>
 {
-    schema _schema{testing::make_indexed_schema<8>()};
-    change_accumulator _accumulator{_schema};
+    change_accumulator _accumulator{this->storage.schema};
 };
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_destroy: emplace destroy change")
-{
-    entity e0{0};
+using attach_fixture = fixture<R"(
+    component 0 1
+    entity target
+    entity other
+)">;
 
-    _accumulator.emplace_destroy(e0);
+using env_fixture = fixture<"component 0 1">;
+
+TEST_CASE_FIXTURE(fixture<"entity target">, "change_accumulator::emplace_destroy: emplace destroy change")
+{
+    _accumulator.emplace_destroy(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
     const auto* change = std::get_if<destroy_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->entity, e0);
+    CHECK_EQ(change->entity, entities.target);
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_attach: emplace attach change with default ctor")
+TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: emplace attach change with default ctor")
 {
-    entity e0{0};
-
-    _accumulator.emplace_attach<testing::component<0>>(e0);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
     const auto* change = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->entity, e0);
+    CHECK_EQ(change->entity, entities.target);
     CHECK_EQ(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_attach: emplace attach change with ctor with value")
+TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: emplace attach change with ctor with value")
 {
-    entity e0{0};
-
-    _accumulator.emplace_attach<testing::component<0>>(e0, 42u);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target, 42u);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
     const auto* change = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->entity, e0);
+    CHECK_EQ(change->entity, entities.target);
     CHECK_NE(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_attach: override pending attach change for same entity and component")
+TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: override pending attach change for same entity and component")
 {
-    entity e0{0};
-
-    _accumulator.emplace_attach<testing::component<0>>(e0);
-    _accumulator.emplace_attach<testing::component<0>>(e0, 42u);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target, 42u);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
     const auto* change = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->entity, e0);
+    CHECK_EQ(change->entity, entities.target);
     CHECK_NE(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_attach: does not override pending attach change for different entity")
+TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: does not override pending attach change for different entity")
 {
-    entity e0{0};
-    entity e1{1};
-
-    _accumulator.emplace_attach<testing::component<0>>(e0);
-    _accumulator.emplace_attach<testing::component<0>>(e1, 42u);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target);
+    _accumulator.emplace_attach<testing::component<0>>(entities.other, 42u);
 
     REQUIRE_EQ(_accumulator.size(), 2u);
 
     const auto* first = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(first != nullptr);
-    CHECK_EQ(first->entity, e0);
+    CHECK_EQ(first->entity, entities.target);
 
     const auto* second = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
     REQUIRE(second != nullptr);
-    CHECK_EQ(second->entity, e1);
+    CHECK_EQ(second->entity, entities.other);
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_attach: does not override pending attach change for different component")
+TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: does not override pending attach change for different component")
 {
-    entity e0{0};
-
-    _accumulator.emplace_attach<testing::component<0>>(e0);
-    _accumulator.emplace_attach<testing::component<1>>(e0, 42u);
+    _accumulator.emplace_attach<testing::component<0>>(entities.target);
+    _accumulator.emplace_attach<testing::component<1>>(entities.target, 42u);
 
     REQUIRE_EQ(_accumulator.size(), 2u);
 
     const auto* first = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(first != nullptr);
-    CHECK_EQ(first->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(first->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 
     const auto* second = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
     REQUIRE(second != nullptr);
-    CHECK_EQ(second->ctor.meta, &_schema.meta_of<testing::component<1>>());
+    CHECK_EQ(second->ctor.meta, &storage.schema.meta_of<testing::component<1>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_detach: emplace detach change")
+TEST_CASE_FIXTURE(fixture<"entity target 0">, "change_accumulator::emplace_detach: emplace detach change")
 {
-    entity e0{0};
-
-    _accumulator.emplace_detach<testing::component<0>>(e0);
+    _accumulator.emplace_detach<testing::component<0>>(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
     const auto* change = std::get_if<detach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->entity, e0);
-    CHECK_EQ(change->meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->entity, entities.target);
+    CHECK_EQ(change->meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: emplace set env change with default ctor")
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: emplace set env change with default ctor")
 {
     _accumulator.emplace_set<testing::component<0>>();
 
@@ -138,10 +133,10 @@ TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: emplace set env cha
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: emplace set env change with ctor with value")
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: emplace set env change with ctor with value")
 {
     _accumulator.emplace_set<testing::component<0>>(42u);
 
@@ -151,10 +146,10 @@ TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: emplace set env cha
     REQUIRE(change != nullptr);
 
     CHECK_NE(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: override pending set change for same component")
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: override pending set change for same component")
 {
     _accumulator.emplace_set<testing::component<0>>();
     _accumulator.emplace_set<testing::component<0>>(42u);
@@ -165,10 +160,10 @@ TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: override pending se
     REQUIRE(change != nullptr);
 
     CHECK_NE(change->ctor.fn, nullptr);
-    CHECK_EQ(change->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: does not override pending set change for different component")
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: does not override pending set change for different component")
 {
     _accumulator.emplace_set<testing::component<0>>();
     _accumulator.emplace_set<testing::component<1>>(42u);
@@ -177,14 +172,14 @@ TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_set: does not override p
 
     const auto* first = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(first != nullptr);
-    CHECK_EQ(first->ctor.meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(first->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 
     const auto* second = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
     REQUIRE(second != nullptr);
-    CHECK_EQ(second->ctor.meta, &_schema.meta_of<testing::component<1>>());
+    CHECK_EQ(second->ctor.meta, &storage.schema.meta_of<testing::component<1>>());
 }
 
-TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_unset: emplace unset change")
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_unset: emplace unset change")
 {
     _accumulator.emplace_unset<testing::component<0>>();
 
@@ -193,7 +188,7 @@ TEST_CASE_FIXTURE(fixture, "change_accumulator::emplace_unset: emplace unset cha
     const auto* change = std::get_if<unset_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
     REQUIRE(change != nullptr);
 
-    CHECK_EQ(change->meta, &_schema.meta_of<testing::component<0>>());
+    CHECK_EQ(change->meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
 }} // namespace ant::detail

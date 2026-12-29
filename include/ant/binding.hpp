@@ -5,7 +5,7 @@
 #include <ant/change_accumulator.hpp>
 #include <ant/changeset.hpp>
 #include <ant/component.hpp>
-#include <ant/detail/query/query_compiler.hpp>
+#include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/store/store.hpp>
 #include <ant/detail/type_traits/binding_traits.hpp>
 #include <ant/env.hpp>
@@ -111,7 +111,7 @@ private:
     {
         auto get(detail::store& store, change_accumulator& accumulator) -> query<Signature>;
 
-        compiled_query<Signature> compiled;
+        detail::compiled_query<Signature> compiled;
     };
 
 private:
@@ -267,7 +267,7 @@ template<typename... Supplied>
 template<typename Signature>
 auto basic_binding<Supplied...>::fn_argument<query<Signature>>::get(detail::store& store, [[maybe_unused]] change_accumulator& accumulator) -> query<Signature>
 {
-    detail::query_compiler::recompile<Signature>(store.catalog, compiled);
+    compiled.compile(store.catalog);
     return compiled.query();
 }
 

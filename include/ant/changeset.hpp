@@ -48,6 +48,20 @@ public:
         _accumulator->emplace_detach<Component>(e);
     }
 
+    template<typename Rel, typename FirstRole, typename SecondRole>
+    requires(signature_traits::template can_link<Rel>)
+    auto link(entity first, entity second) -> void
+    {
+        _accumulator->emplace_link<Rel, FirstRole, SecondRole>(first, second);
+    }
+
+    template<typename Rel, typename FirstRole, typename SecondRole>
+    requires(signature_traits::template can_unlink<Rel>)
+    auto unlink(entity first, entity second) -> void
+    {
+        _accumulator->emplace_unlink<Rel, FirstRole, SecondRole>(first, second);
+    }
+
     template<typename Component, typename... Args>
     requires(signature_traits::template can_set_env<Component>)
     auto set_env(Args&&... args) -> void

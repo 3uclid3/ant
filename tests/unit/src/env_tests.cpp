@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 
 namespace ant { namespace {
 
@@ -16,7 +16,7 @@ struct fixture
         _registry.set<testing::component<3>>();
     }
 
-    const schema _schema{testing::make_indexed_schema<5>()};
+    const schema _schema{testing::scene<"component 0 1 2 3 4">::make_schema()};
     detail::env_registry _registry{_schema};
 };
 

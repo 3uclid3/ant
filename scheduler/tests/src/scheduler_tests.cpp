@@ -2,7 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/database.hpp>
 #include <ant/query.hpp>
 #include <ant/stage.hpp>
@@ -11,7 +11,7 @@ namespace ant { namespace {
 
 struct fixture
 {
-    database _db{testing::make_indexed_schema<4>()};
+    database _db{testing::scene<"component 0 1 2 3">::make_schema()};
     scheduler _scheduler{_db};
 };
 

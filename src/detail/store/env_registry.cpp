@@ -61,7 +61,7 @@ auto env_registry::set(component_construct ctor) -> void
 
 auto env_registry::unset(const component_meta& meta) -> void
 {
-    ANT_ASSERT(_schema.get().is_defined(meta.index), "component undefined");
+    ANT_ASSERT(_schema.get().is_component_defined(meta.index), "component undefined");
 
     const std::size_t dense_index = _sparse[meta.index];
 

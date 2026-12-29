@@ -1,49 +1,10 @@
-function(ant_compile_test name path)
-  set(target ant_compile.${name})
-  if(path STREQUAL "")
-    set(src_file src/${name}.cpp)
-  else()
-    set(src_file src/${path}/${name}.cpp)
-  endif()
-  add_library(${target} OBJECT ${src_file})
-  target_link_libraries(${target}
-    PRIVATE
-      ant_warnings
-      ant::ant
-      ant::testing)
-  set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
-  add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target})
-  set_tests_properties(${name} PROPERTIES LABELS compile)
-endfunction()
-
-function(ant_compile_fail_test name path)
-  set(target ant_compile.${name}.fail)
-  if(path STREQUAL "")
-    set(src_file src/${name}.cpp)
-  else()
-    set(src_file src/${path}/${name}.cpp)
-  endif()
-  add_library(${target} OBJECT ${src_file})
-  target_link_libraries(${target}
-    PRIVATE
-      ant_warnings
-      ant::ant
-      ant::testing)
-  set_target_properties(${target} PROPERTIES EXCLUDE_FROM_ALL TRUE)
-  add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${target})
-  set_tests_properties(${name}
-    PROPERTIES
-      WILL_FAIL TRUE
-      LABELS compile
-  )
-endfunction()
-
-# core
-
 ## typelist
 ant_compile_test(type_list "")
 ant_compile_fail_test(type_list_index_of_not_found "")
 ant_compile_fail_test(type_list_drop_out_of_range "")
+
+## relation
+ant_compile_test(rel_member_cardinality relation)
 
 ## function_traits
 ant_compile_test(function_traits detail/type_traits)
@@ -97,6 +58,9 @@ ant_compile_test(query_signature_traits query)
 ant_compile_fail_test(query_signature_traits_duplicate_parameter query)
 ant_compile_fail_test(query_signature_traits_duplicate_type query)
 
+## query layout
+ant_compile_test(query_layout detail/query)
+
 ## query mapping
 ant_compile_test(query_mapping_traits detail/type_traits)
 
@@ -111,3 +75,14 @@ ant_compile_fail_test(query_row_get_optional_unsupported_type query)
 ant_compile_fail_test(query_row_get_unsupported_access query)
 ant_compile_fail_test(query_row_get_unsupported_required query)
 ant_compile_fail_test(query_row_get_unsupported_type query)
+
+## query row joins
+ant_compile_test(query_row_join query)
+ant_compile_fail_test(query_row_join_invalid_relationship query)
+ant_compile_fail_test(query_row_join_invalid_role query)
+ant_compile_fail_test(query_row_join_undeclared_relationship query)
+ant_compile_fail_test(query_row_join_undeclared_role query)
+ant_compile_fail_test(query_row_join_nested_from_root query)
+ant_compile_fail_test(query_row_join_ancestor_from_child query)
+ant_compile_fail_test(query_row_get_joined_component_from_root query)
+ant_compile_fail_test(query_row_get_nested_component_from_child query)

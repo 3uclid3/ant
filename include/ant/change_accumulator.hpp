@@ -2,6 +2,7 @@
 
 #include <ant/detail/changeset/change.hpp>
 #include <ant/detail/core/containers.hpp>
+#include <ant/detail/relation/relation_vtable.hpp>
 #include <ant/entity.hpp>
 #include <ant/schema.hpp>
 
@@ -30,6 +31,12 @@ public:
     template<typename Component>
     auto emplace_detach(entity e) -> void;
 
+    template<typename Rel, typename FirstRole, typename SecondRole>
+    auto emplace_link(entity first, entity second) -> void;
+
+    template<typename Rel, typename FirstRole, typename SecondRole>
+    auto emplace_unlink(entity first, entity second) -> void;
+
     template<typename Component, typename... Args>
     auto emplace_set(Args&&... args) -> void;
 
@@ -40,6 +47,9 @@ public:
     auto size() const noexcept -> std::size_t;
 
 private:
+    template<template<cardinality, cardinality> class Change, typename Rel, typename FirstRole, typename SecondRole>
+    auto emplace_relation(entity first, entity second) -> void;
+
     using value_type = detail::change;
 
     const schema* _schema;
@@ -58,11 +68,11 @@ auto change_accumulator::emplace_attach(entity e, Args&&... args) -> void
 
     if (auto it = std::ranges::find_if(_buffer, is_attach); it != _buffer.end())
     {
-        std::get<detail::attach_change>(*it).ctor = detail::make_component_construct<Component>(*_schema, std::forward<Args>(args)...);
+        std::get<detail::attach_change>(*it).ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...);
     }
     else
     {
-        _buffer.emplace_back(detail::attach_change{.entity = e, .ctor = detail::make_component_construct<Component>(*_schema, std::forward<Args>(args)...)});
+        _buffer.emplace_back(detail::attach_change{.entity = e, .ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
     }
 }
 
@@ -70,6 +80,18 @@ template<typename Component>
 auto change_accumulator::emplace_detach(entity e) -> void
 {
     _buffer.emplace_back(detail::detach_change{.entity = e, .meta = &_schema->meta_of<Component>()});
+}
+
+template<typename Rel, typename FirstRole, typename SecondRole>
+auto change_accumulator::emplace_link(entity first, entity second) -> void
+{
+    emplace_relation<detail::link_change, Rel, FirstRole, SecondRole>(first, second);
+}
+
+template<typename Rel, typename FirstRole, typename SecondRole>
+auto change_accumulator::emplace_unlink(entity first, entity second) -> void
+{
+    emplace_relation<detail::unlink_change, Rel, FirstRole, SecondRole>(first, second);
 }
 
 template<typename Component, typename... Args>
@@ -82,11 +104,11 @@ auto change_accumulator::emplace_set(Args&&... args) -> void
 
     if (auto it = std::ranges::find_if(_buffer, is_set); it != _buffer.end())
     {
-        std::get<detail::set_change>(*it).ctor = detail::make_component_construct<Component>(*_schema, std::forward<Args>(args)...);
+        std::get<detail::set_change>(*it).ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...);
     }
     else
     {
-        _buffer.emplace_back(detail::set_change{.ctor = detail::make_component_construct<Component>(*_schema, std::forward<Args>(args)...)});
+        _buffer.emplace_back(detail::set_change{.ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
     }
 }
 
@@ -94,6 +116,26 @@ template<typename Component>
 auto change_accumulator::emplace_unset() -> void
 {
     _buffer.emplace_back(detail::unset_change{.meta = &_schema->meta_of<Component>()});
+}
+
+template<template<cardinality, cardinality> class Change, typename Rel, typename FirstRole, typename SecondRole>
+auto change_accumulator::emplace_relation(entity first, entity second) -> void
+{
+    using traits = rel_traits<Rel>;
+    using first_role = typename traits::first::role;
+    using second_role = typename traits::second::role;
+
+    static_assert((std::same_as<FirstRole, first_role> && std::same_as<SecondRole, second_role>)
+                  || (std::same_as<FirstRole, second_role> && std::same_as<SecondRole, first_role>));
+    ANT_ASSERT(first != second);
+
+    if constexpr (std::same_as<FirstRole, second_role>)
+    {
+        std::swap(first, second);
+    }
+
+    using change = Change<traits::first::cardinality, traits::second::cardinality>;
+    _buffer.emplace_back(change{first, second, &_schema->meta_of<Rel>()});
 }
 
 } // namespace ant

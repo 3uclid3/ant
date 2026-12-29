@@ -23,6 +23,18 @@ struct changeset_signature_explode<detach<Types...>>
     using type = type_list<detach<Types>...>;
 };
 
+template<typename... Relations>
+struct changeset_signature_explode<link<Relations...>>
+{
+    using type = type_list<link<Relations>...>;
+};
+
+template<typename... Relations>
+struct changeset_signature_explode<unlink<Relations...>>
+{
+    using type = type_list<unlink<Relations>...>;
+};
+
 template<typename... Types>
 struct changeset_signature_explode<set_env<Types...>>
 {
@@ -52,6 +64,22 @@ struct is_detach : std::false_type
 
 template<typename... Types>
 struct is_detach<detach<Types...>> : std::true_type
+{};
+
+template<typename T>
+struct is_link : std::false_type
+{};
+
+template<typename... Types>
+struct is_link<link<Types...>> : std::true_type
+{};
+
+template<typename T>
+struct is_unlink : std::false_type
+{};
+
+template<typename... Types>
+struct is_unlink<unlink<Types...>> : std::true_type
 {};
 
 template<typename T>
@@ -90,6 +118,30 @@ struct remove_detach
 
 template<typename T>
 struct remove_detach<detach<T>>
+{
+    using type = T;
+};
+
+template<typename T>
+struct remove_link
+{
+    using type = T;
+};
+
+template<typename T>
+struct remove_link<link<T>>
+{
+    using type = T;
+};
+
+template<typename T>
+struct remove_unlink
+{
+    using type = T;
+};
+
+template<typename T>
+struct remove_unlink<unlink<T>>
 {
     using type = T;
 };

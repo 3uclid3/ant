@@ -1,55 +1,34 @@
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
 #include <iterator>
-#include <numeric>
 #include <optional>
+#include <span>
+#include <utility>
 
 #include <ant/detail/core/containers.hpp>
+#include <ant/detail/query/matches_query.hpp>
 #include <ant/detail/query/query_cursor.hpp>
-#include <ant/detail/query/query_mapping.hpp>
+#include <ant/detail/query/query_layout.hpp>
 #include <ant/detail/store/catalog.hpp>
 #include <ant/detail/store/table.hpp>
-#include <ant/detail/type_traits/query_mapping_traits.hpp>
 #include <ant/entity.hpp>
 #include <ant/query_fwd.hpp>
-#include <ant/query_iterator.hpp>
 #include <ant/signature/query_signature_traits.hpp>
 #include <ant/type_list.hpp>
 
 namespace ant {
 namespace detail {
-class query_compiler;
-}
-
 template<typename Signature>
-class compiled_query final
-{
-public:
-    using signature = Signature;
-    using signature_traits = query_signature_traits<Signature>;
+class compiled_query;
+} // namespace detail
 
-    using row_type = query_row<Signature>;
-    using iterator = query_iterator<Signature>;
-
-public:
-    compiled_query() = default;
-    compiled_query(const compiled_query&) = delete;
-    compiled_query& operator=(const compiled_query&) = delete;
-    compiled_query(compiled_query&&) = default;
-    compiled_query& operator=(compiled_query&&) = default;
-
-    auto query() const noexcept -> query<Signature>;
-    auto epoch() const noexcept -> std::size_t;
-
-private:
-    compiled_query(detail::vector<detail::table*>&& tables, detail::query_mapping&& mapping, std::size_t epoch);
-
-    detail::vector<detail::table*> _tables;
-    detail::query_mapping _mapping;
-    std::size_t _epoch{0};
-
-    friend class detail::query_compiler;
-};
+template<typename Signature, typename Rel, typename Role>
+using query_join_type_of = std::conditional_t<
+    detail::is_cardinality_one_v<Rel, Role>,
+    query_row<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>,
+    query_rows<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>>;
 
 template<typename Signature>
 class query final
@@ -59,34 +38,126 @@ public:
     using signature_traits = query_signature_traits<Signature>;
 
     using row_type = query_row<Signature>;
-    using iterator = query_iterator<Signature>;
+
+    class iterator
+    {
+    public:
+        using value_type = row_type;
+        using difference_type = std::ptrdiff_t;
+        using reference = row_type;
+        using pointer = void;
+        using iterator_category = std::input_iterator_tag;
+        using iterator_concept = std::input_iterator_tag;
+
+        iterator() noexcept = delete;
+        iterator(const iterator&) noexcept = default;
+        iterator& operator=(const iterator&) noexcept = default;
+        iterator(iterator&&) noexcept = default;
+        iterator& operator=(iterator&&) noexcept = default;
+
+        auto operator==(const iterator& other) const noexcept -> bool;
+        auto operator!=(const iterator& other) const noexcept -> bool = default;
+
+        auto operator++() noexcept -> iterator&;
+        auto operator++(int) noexcept -> iterator;
+
+        auto operator*() const noexcept -> row_type;
+
+    private:
+        iterator(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept;
+
+        detail::query_cursor _cursor;
+        detail::query_layout_view<Signature> _layout;
+
+        friend class query<Signature>;
+    };
 
 public:
     auto row(entity e) -> std::optional<row_type>;
-    auto count_rows() const -> std::size_t;
 
     auto begin() -> iterator;
     auto end() -> iterator;
 
 private:
-    query(std::span<detail::table* const> tables, detail::query_mapping_view mapping);
+    query(detail::query_layout_view<Signature> layout);
 
     auto make_cursor(std::size_t table_index, std::size_t row_index) noexcept -> detail::query_cursor;
 
-    std::span<detail::table* const> _tables;
-    detail::query_mapping_view _mapping; // tables * (signature_traits::required -> signature_traits::optional)
+    detail::query_layout_view<Signature> _layout;
 
-    friend class compiled_query<Signature>;
+    friend class detail::compiled_query<Signature>;
+};
+
+template<typename Signature>
+class query_rows final
+{
+public:
+    using signature = Signature;
+    using signature_traits = query<Signature>::signature_traits;
+
+    using row_type = query_row<Signature>;
+
+    class iterator
+    {
+    public:
+        using value_type = row_type;
+        using difference_type = std::ptrdiff_t;
+        using reference = row_type;
+        using pointer = void;
+        using iterator_category = std::input_iterator_tag;
+        using iterator_concept = std::input_iterator_tag;
+
+        iterator() noexcept = delete;
+        iterator(const iterator&) noexcept = default;
+        iterator& operator=(const iterator&) noexcept = default;
+        iterator(iterator&&) noexcept = default;
+        iterator& operator=(iterator&&) noexcept = default;
+
+        auto operator==(const iterator& other) const noexcept -> bool;
+        auto operator!=(const iterator& other) const noexcept -> bool = default;
+
+        auto operator++() noexcept -> iterator&;
+        auto operator++(int) noexcept -> iterator;
+
+        auto operator*() const noexcept -> row_type;
+
+    private:
+        iterator(std::span<const entity> related_entities, std::size_t related_index, detail::query_layout_view<Signature> layout) noexcept;
+
+        auto seek_match() noexcept -> void;
+
+        detail::query_cursor _cursor;
+        detail::query_layout_view<Signature> _layout;
+        std::span<const entity> _related_entities;
+        std::size_t _related_index;
+
+        friend class query_rows<Signature>;
+    };
+
+public:
+    auto row(entity e) -> std::optional<row_type>;
+
+    auto begin() -> iterator;
+    auto end() -> iterator;
+
+private:
+    template<typename ParentSignature>
+    query_rows(query_row<ParentSignature>, detail::query_layout_view<Signature> layout, std::span<const entity> related_entities);
+
+private:
+    detail::query_layout_view<Signature> _layout;
+    std::span<const entity> _related_entities;
+
+    template<typename ParentSignature>
+    friend class query_row;
 };
 
 template<typename Signature>
 class query_row final
 {
 public:
-    using signature = compiled_query<Signature>::signature;
-    using signature_traits = compiled_query<Signature>::signature_traits;
-
-    using iterator = compiled_query<Signature>::iterator;
+    using signature = Signature;
+    using signature_traits = query<Signature>::signature_traits;
 
     operator bool() const noexcept;
 
@@ -112,63 +183,74 @@ public:
     requires(signature_traits::template is_optional<T> || signature_traits::template is_optional<const T>)
     auto has() const noexcept -> bool;
 
-private:
-    using mapping_traits = detail::query_mapping_traits<Signature>;
+    template<typename Rel, typename Role>
+    requires(signature_traits::template is_joined<Rel, Role>)
+    auto join() noexcept -> query_join_type_of<signature, Rel, Role>;
 
 private:
-    query_row(detail::query_cursor cursor, detail::query_mapping_view mapping) noexcept;
+    query_row(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept;
 
 private:
     detail::query_cursor _cursor;
-    detail::query_mapping_view _mapping; // tables * (signature_traits::required -> signature_traits::optional)
+    detail::query_layout_view<Signature> _layout;
 
     friend class query<Signature>;
-    friend class query_iterator<Signature>;
+    friend class query_rows<Signature>;
+
+    template<typename OtherSignature>
+    friend class query_row;
 };
 
 template<typename Signature>
-auto compiled_query<Signature>::query() const noexcept -> ant::query<Signature>
+auto query<Signature>::iterator::operator==(const iterator& other) const noexcept -> bool
 {
-    return ant::query<Signature>(_tables, _mapping);
+    return _cursor == other._cursor;
 }
 
 template<typename Signature>
-auto compiled_query<Signature>::epoch() const noexcept -> std::size_t
+auto query<Signature>::iterator::operator++() noexcept -> iterator&
 {
-    return _epoch;
+    while (_cursor.advance() && !detail::matches_query(_cursor, _layout))
+    {
+    }
+    return *this;
 }
 
 template<typename Signature>
-compiled_query<Signature>::compiled_query(detail::vector<detail::table*>&& tables, detail::query_mapping&& mapping, std::size_t epoch)
-    : _tables(std::move(tables))
-    , _mapping(std::move(mapping))
-    , _epoch(epoch)
+auto query<Signature>::iterator::operator++(int) noexcept -> iterator
 {
+    iterator previous = *this;
+    ++(*this);
+    return previous;
+}
+
+template<typename Signature>
+auto query<Signature>::iterator::operator*() const noexcept -> row_type
+{
+    return row_type(_cursor, _layout);
+}
+
+template<typename Signature>
+query<Signature>::iterator::iterator(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept
+    : _cursor(std::move(cursor))
+    , _layout(layout)
+{
+    if (_cursor.is_valid() && !detail::matches_query(_cursor, _layout))
+    {
+        ++(*this);
+    }
 }
 
 template<typename Signature>
 auto query<Signature>::row(entity e) -> std::optional<row_type>
 {
-    for (std::size_t table_index = 0; table_index < _tables.size(); ++table_index)
+    auto cursor = detail::query_cursor{_layout.tables(), e};
+    if (cursor.is_valid() && detail::matches_query(cursor, _layout))
     {
-        const detail::table* table = _tables[table_index];
-        const std::size_t row_index = table->row_of(e);
-
-        if (row_index != detail::table::npos)
-        {
-            return query_row<Signature>(make_cursor(table_index, row_index), _mapping);
-        }
+        return row_type(cursor, _layout);
     }
 
     return std::nullopt;
-}
-
-template<typename Signature>
-auto query<Signature>::count_rows() const -> std::size_t
-{
-    return std::accumulate(std::begin(_tables), std::end(_tables), std::size_t{0}, [](std::size_t count, const detail::table* table) {
-        return count + table->size();
-    });
 }
 
 template<typename Signature>
@@ -176,31 +258,123 @@ auto query<Signature>::begin() -> iterator
 {
     std::size_t table_index = 0;
 
-    while (table_index < _tables.size() && _tables[table_index]->empty())
+    std::span tables = _layout.tables();
+    while (table_index < tables.size() && tables[table_index]->empty())
     {
         ++table_index;
     }
 
-    return iterator(make_cursor(table_index, 0), _mapping);
+    return iterator(make_cursor(table_index, 0), _layout);
 }
 
 template<typename Signature>
 auto query<Signature>::end() -> iterator
 {
-    return iterator(make_cursor(_tables.size(), 0), _mapping);
+    return iterator(make_cursor(_layout.tables().size(), 0), _layout);
 }
 
 template<typename Signature>
-query<Signature>::query(std::span<detail::table* const> tables, detail::query_mapping_view mapping)
-    : _tables(tables)
-    , _mapping(mapping)
+query<Signature>::query(detail::query_layout_view<Signature> layout)
+    : _layout(layout)
 {
 }
 
 template<typename Signature>
 auto query<Signature>::make_cursor(std::size_t table_index, std::size_t row_index) noexcept -> detail::query_cursor
 {
-    return detail::query_cursor{_tables, table_index, row_index};
+    return detail::query_cursor{_layout.tables(), table_index, row_index};
+}
+
+template<typename Signature>
+auto query_rows<Signature>::iterator::operator==(const iterator& other) const noexcept -> bool
+{
+    return _related_entities.data() == other._related_entities.data()
+           && _related_entities.size() == other._related_entities.size()
+           && _related_index == other._related_index;
+}
+
+template<typename Signature>
+auto query_rows<Signature>::iterator::operator++() noexcept -> iterator&
+{
+    ++_related_index;
+    seek_match();
+    return *this;
+}
+
+template<typename Signature>
+auto query_rows<Signature>::iterator::operator++(int) noexcept -> iterator
+{
+    iterator previous = *this;
+    ++(*this);
+    return previous;
+}
+
+template<typename Signature>
+auto query_rows<Signature>::iterator::operator*() const noexcept -> row_type
+{
+    return row_type(_cursor, _layout);
+}
+
+template<typename Signature>
+query_rows<Signature>::iterator::iterator(std::span<const entity> related_entities, std::size_t related_index, detail::query_layout_view<Signature> layout) noexcept
+    : _layout(layout)
+    , _related_entities(related_entities)
+    , _related_index(related_index)
+{
+    seek_match();
+}
+
+template<typename Signature>
+auto query_rows<Signature>::iterator::seek_match() noexcept -> void
+{
+    const auto tables = _layout.tables();
+    for (; _related_index < _related_entities.size(); ++_related_index)
+    {
+        _cursor = detail::query_cursor{tables, _related_entities[_related_index]};
+        if (_cursor.is_valid() && detail::matches_query(_cursor, _layout))
+        {
+            return;
+        }
+    }
+    _cursor = detail::query_cursor{tables, tables.size(), 0};
+}
+
+template<typename Signature>
+auto query_rows<Signature>::row(entity e) -> std::optional<row_type>
+{
+    if (std::ranges::none_of(_related_entities, [e](entity related) { return related == e; }))
+    {
+        return std::nullopt;
+    }
+
+    auto cursor = detail::query_cursor{_layout.tables(), e};
+    if (cursor.is_valid() && detail::matches_query(cursor, _layout))
+    {
+        return row_type(cursor, _layout);
+    }
+
+    return std::nullopt;
+}
+
+template<typename Signature>
+auto query_rows<Signature>::begin() -> iterator
+{
+    return iterator(_related_entities, 0, _layout);
+}
+
+template<typename Signature>
+auto query_rows<Signature>::end() -> iterator
+{
+    return iterator(_related_entities, _related_entities.size(), _layout);
+}
+
+template<typename Signature>
+template<typename ParentSignature>
+query_rows<Signature>::query_rows(query_row<ParentSignature>, detail::query_layout_view<Signature> layout, std::span<const entity> related_entities)
+    : _layout(layout)
+    , _related_entities(related_entities)
+{
+    ANT_ASSERT(!_related_entities.empty());
 }
 
 template<typename Signature>
@@ -220,10 +394,7 @@ template<typename T>
 requires(query_row<Signature>::signature_traits::template is_required<T> || query_row<Signature>::signature_traits::template is_required<const T>)
 auto query_row<Signature>::get() const noexcept -> const T&
 {
-    constexpr std::size_t type_index = mapping_traits::template index_of<T>;
-    constexpr std::size_t type_size = mapping_traits::size;
-
-    const std::size_t column_index = _mapping[_cursor.table_index() * type_size + type_index];
+    const std::size_t column_index = _layout.template column<T>(_cursor.table_index());
 
     return _cursor.table().template at<T>(_cursor.row_index(), column_index);
 }
@@ -233,10 +404,7 @@ template<typename T>
 requires(query_row<Signature>::signature_traits::template is_required<T>)
 auto query_row<Signature>::get() noexcept -> T&
 {
-    constexpr std::size_t type_index = mapping_traits::template index_of<T>;
-    constexpr std::size_t type_size = mapping_traits::size;
-
-    const std::size_t column_index = _mapping[_cursor.table_index() * type_size + type_index];
+    const std::size_t column_index = _layout.template column<T>(_cursor.table_index());
 
     return _cursor.table().template at<T>(_cursor.row_index(), column_index);
 }
@@ -246,10 +414,7 @@ template<typename T>
 requires(query_row<Signature>::signature_traits::template is_optional<T> || query_row<Signature>::signature_traits::template is_optional<const T>)
 auto query_row<Signature>::get() const noexcept -> const T*
 {
-    constexpr std::size_t type_index = mapping_traits::template index_of<T>;
-    constexpr std::size_t type_size = mapping_traits::size;
-
-    const std::size_t column_index = _mapping[_cursor.table_index() * type_size + type_index];
+    const std::size_t column_index = _layout.template column<T>(_cursor.table_index());
 
     return column_index != detail::table::npos ? &_cursor.table().template at<T>(_cursor.row_index(), column_index) : nullptr;
 }
@@ -259,10 +424,7 @@ template<typename T>
 requires(query_row<Signature>::signature_traits::template is_optional<T>)
 auto query_row<Signature>::get() noexcept -> T*
 {
-    constexpr std::size_t type_index = mapping_traits::template index_of<T>;
-    constexpr std::size_t type_size = mapping_traits::size;
-
-    const std::size_t column_index = _mapping[_cursor.table_index() * type_size + type_index];
+    const std::size_t column_index = _layout.template column<T>(_cursor.table_index());
 
     return column_index != detail::table::npos ? &_cursor.table().template at<T>(_cursor.row_index(), column_index) : nullptr;
 }
@@ -272,18 +434,37 @@ template<typename T>
 requires(query_row<Signature>::signature_traits::template is_optional<T> || query_row<Signature>::signature_traits::template is_optional<const T>)
 auto query_row<Signature>::has() const noexcept -> bool
 {
-    constexpr std::size_t type_index = mapping_traits::template index_of<T>;
-    constexpr std::size_t type_size = mapping_traits::size;
-
-    const std::size_t column_index = _mapping[_cursor.table_index() * type_size + type_index];
+    const std::size_t column_index = _layout.template column<T>(_cursor.table_index());
 
     return column_index != detail::table::npos;
 }
 
 template<typename Signature>
-query_row<Signature>::query_row(detail::query_cursor cursor, detail::query_mapping_view mapping) noexcept
+template<typename Rel, typename Role>
+requires(query_row<Signature>::signature_traits::template is_joined<Rel, Role>)
+auto query_row<Signature>::join() noexcept -> query_join_type_of<signature, Rel, Role>
+{
+    using sub_row_signature = signature_traits::template joined_signature_of<Rel, Role>;
+    using member_type = detail::rel_member<Rel, typename rel_traits<Rel>::template opposite_end<Role>::role>;
+    const auto& member = _cursor.table().template at<member_type>(_cursor.row_index(), _layout.template column<member_type>(_cursor.table_index()));
+    const auto child_layout = _layout.template sublayout<Rel, Role>();
+
+    if constexpr (rel_traits<Rel>::template end<Role>::cardinality == cardinality::one)
+    {
+        auto cursor = detail::query_cursor{child_layout.tables(), member.related};
+        ANT_ASSERT(cursor.is_valid(), "A qualified single join must contain its related entity");
+        return query_row<sub_row_signature>(cursor, child_layout);
+    }
+    else
+    {
+        return query_rows<sub_row_signature>(*this, child_layout, member.related);
+    }
+}
+
+template<typename Signature>
+query_row<Signature>::query_row(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept
     : _cursor(std::move(cursor))
-    , _mapping(mapping)
+    , _layout(layout)
 {
 }
 
