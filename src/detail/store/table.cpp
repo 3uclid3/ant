@@ -22,8 +22,7 @@ table::table(component_bitset components, const schema& schema)
 
 auto table::contains(entity e) const noexcept -> bool
 {
-    const auto index = entity_traits::to_index(e);
-    return index < _sparse_rows.size() && _sparse_rows[index] != npos;
+    return entity_traits::to_index(e) != npos && row_of(e) != npos;
 }
 
 auto table::insert(entity e) -> std::size_t
@@ -144,7 +143,8 @@ auto table::row_of(entity e) const noexcept -> std::size_t
 {
     const auto index = entity_traits::to_index(e);
     ANT_ASSERT(index != npos, "Invalid entity index");
-    return index < _sparse_rows.size() ? _sparse_rows[index] : npos;
+    const auto row = index < _sparse_rows.size() ? _sparse_rows[index] : npos;
+    return row != npos && _rows[row] == e ? row : npos;
 }
 
 auto table::entity_at(std::size_t row_index) const noexcept -> entity

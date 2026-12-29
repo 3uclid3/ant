@@ -197,4 +197,16 @@ TEST_CASE_FIXTURE(fixture, "table::row_of: returns npos for non-existent entity"
     CHECK_EQ(_table.row_of(entity_traits::construct(10'000)), detail::table::npos); // out of sparse range
 }
 
+TEST_CASE_FIXTURE(fixture, "table: lookup requires the stored entity version")
+{
+    const auto stale = entity_traits::construct(7);
+    const auto current = entity_traits::bump(stale);
+    const auto row = _table.insert(current);
+
+    CHECK_EQ(_table.row_of(current), row);
+    CHECK(_table.contains(current));
+    CHECK_EQ(_table.row_of(stale), table::npos);
+    CHECK_FALSE(_table.contains(stale));
+}
+
 }} // namespace ant::detail
