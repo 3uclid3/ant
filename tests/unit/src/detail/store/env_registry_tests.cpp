@@ -1,13 +1,14 @@
 #include <ant/detail/store/env_registry.hpp>
 #include <doctest/doctest.h>
 
-#include <ant.testing/schema.hpp>
+#include <ant.testing/component.hpp>
+#include <ant.testing/scene.hpp>
 
 namespace ant::detail { namespace {
 
 struct fixture
 {
-    schema _schema{testing::make_indexed_schema<4>()};
+    schema _schema{testing::scene<"component 0 1 2 3">::make_schema()};
     env_registry _registry{_schema};
 };
 

@@ -131,6 +131,7 @@ endif()
 
 if(ANT_BUILD_TESTS)
   enable_testing()
+  include(cmake/AntTests.cmake)
   add_subdirectory(tests)
 endif()
 

@@ -2,13 +2,13 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 
 namespace ant { namespace {
 
 TEST_CASE("database::flush: executes cascading lifecycle changes until empty")
 {
-    database db{testing::make_indexed_schema<3>()};
+    database db{testing::scene<"component 0 1 2">::make_schema()};
 
     db.on_attach<testing::component<0>>([](entity e, testing::component<0>&, changeset_of<attach<testing::component<1>>> changes) {
         changes.attach<testing::component<1>>(e, 42);
@@ -37,7 +37,7 @@ TEST_CASE("database::flush: executes cascading lifecycle changes until empty")
 
 TEST_CASE("database::flush: lifecycle changes can destroy an entity")
 {
-    database db{testing::make_indexed_schema<1>()};
+    database db{testing::scene<"component 0">::make_schema()};
 
     db.on_attach<testing::component<0>>([](entity e, testing::component<0>&, changeset_of<destroy> changes) {
         changes.destroy(e);

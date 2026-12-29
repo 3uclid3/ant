@@ -6,40 +6,21 @@
 #include <type_traits>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
-#include <ant/detail/changeset/change_coalescer.hpp>
-#include <ant/detail/changeset/change_executor.hpp>
-#include <ant/detail/changeset/lifecycle_registry.hpp>
-#include <ant/detail/store/store.hpp>
+
+#include "testing/scene_backend.hpp"
+#include "testing/scene_store.hpp"
 
 namespace ant { namespace {
 
-struct binding_fixture
+template<testing::scene_text Text>
+struct binding_fixture : detail::scene_store<testing::scene<Text>>
 {
-    template<std::size_t... Indices>
-    auto create_entity() -> entity
-    {
-        changeset_of<create, attach<testing::component<Indices>...>> changes{_accumulator, _store.entities};
-        const entity e = changes.create();
-        (changes.template attach<testing::component<Indices>>(e), ...);
-        flush();
-        return e;
-    }
-
-    auto flush() -> void
-    {
-        detail::change_coalescer coalescer{_store.schema, _store.entities, _store.catalog};
-        coalescer.consume(_accumulator);
-        detail::coalesced_changes changes = coalescer.coalesce();
-        detail::change_executor executor{_store, _lifecycle};
-        executor.execute(changes, _accumulator);
-    }
-
-    detail::store _store{testing::make_indexed_schema<4>()};
-    detail::lifecycle_registry _lifecycle{_store.schema.range()};
-    change_accumulator _accumulator{_store.schema};
+    change_accumulator accumulator{this->storage.schema};
 };
+
+using env_fixture = binding_fixture<"component 0 1">;
 
 TEST_CASE("binding_descriptor::ctor: default is invalid")
 {
@@ -252,170 +233,158 @@ TEST_CASE("binding_descriptor::describe: combines changeset, env and queries")
     CHECK_EQ(bd.queries.excludes, component_bitset_of<testing::component<5>>());
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: invokes the function")
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: invokes the function")
 {
     bool called = false;
     auto sys = [&called](env_of<testing::component<0>>) {
         called = true;
     };
 
-    binding b{_store, sys};
-    b.invoke(_accumulator);
+    binding b{storage, sys};
+    b.invoke(accumulator);
 
     CHECK(called);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::is_ready: false when a required env component is missing")
+TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when a required env component is missing")
 {
-    binding b{_store, [](env_of<testing::component<0>>) {}};
+    binding b{storage, [](env_of<testing::component<0>>) {}};
 
     CHECK_FALSE(b.is_ready());
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::is_ready: true when all required env components are set")
+TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when all required env components are set")
 {
-    changeset_of<set_env<testing::component<0>>, set_env<testing::component<1>>> setup{_accumulator, _store.entities};
-    setup.set_env<testing::component<0>>();
-    setup.set_env<testing::component<1>>();
-    flush();
+    storage.envs.set<testing::component<0>>();
+    storage.envs.set<testing::component<1>>();
 
-    binding b{_store, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
 
     CHECK(b.is_ready());
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::is_ready: false when any required env component is missing")
+TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when any required env component is missing")
 {
-    changeset_of<set_env<testing::component<0>>> setup{_accumulator, _store.entities};
-    setup.set_env<testing::component<0>>();
-    flush();
+    storage.envs.set<testing::component<0>>();
 
-    binding b{_store, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
 
     CHECK_FALSE(b.is_ready());
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::is_ready: true when an optional env component is missing")
+TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when an optional env component is missing")
 {
-    binding b{_store, [](env_of<testing::component<0>*>) {}};
+    binding b{storage, [](env_of<testing::component<0>*>) {}};
 
     CHECK(b.is_ready());
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: supplies arguments in declared order")
+TEST_CASE_FIXTURE(binding_fixture<"component 1 2\nentity initial 0">, "binding::invoke: supplies arguments in declared order")
 {
-    [[maybe_unused]] const entity e = create_entity<0>();
-
-    changeset_of<set_env<testing::component<2>>> setup{_accumulator, _store.entities};
-    setup.set_env<testing::component<2>>(2);
-    flush();
+    storage.envs.set<testing::component<2>>(2);
 
     bool called = false;
-    binding b{_store, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
+    binding b{storage, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
                   CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
                   changes.set_env<testing::component<1>>(1);
                   env.get<testing::component<2>>().value = 42;
                   called = true;
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
 
     CHECK(called);
-    REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(_accumulator)[0]));
-    CHECK_EQ(env_of<const testing::component<2>>{_store.envs}.get<testing::component<2>>().value, 42u);
+    REQUIRE_EQ(accumulator.size(), 1u);
+    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(accumulator)[0]));
+    CHECK_EQ(env_of<const testing::component<2>>{storage.envs}.get<testing::component<2>>().value, 42u);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "basic_binding::invoke: forwards supplied arguments before injected arguments")
+TEST_CASE_FIXTURE(env_fixture, "basic_binding::invoke: forwards supplied arguments before injected arguments")
 {
     bool called = false;
     int supplied = 42;
 
-    basic_binding<int> b{_store, [&called](int value, env_of<testing::component<0>*> env) {
+    basic_binding<int> b{storage, [&called](int value, env_of<testing::component<0>*> env) {
                              CHECK_EQ(value, 42);
                              CHECK_FALSE(env.has<testing::component<0>>());
                              called = true;
                          }};
 
-    b.invoke(_accumulator, supplied);
+    b.invoke(accumulator, supplied);
 
     CHECK(called);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: changeset writes into the provided accumulator")
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: changeset writes into the provided accumulator")
 {
-    binding b{_store, [](changeset_of<set_env<testing::component<0>>> changes) {
+    binding b{storage, [](changeset_of<set_env<testing::component<0>>> changes) {
                   changes.set_env<testing::component<0>>(42);
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
 
-    REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(_accumulator)[0]));
+    REQUIRE_EQ(accumulator.size(), 1u);
+    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(accumulator)[0]));
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: env writes through to the registry")
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: env writes through to the registry")
 {
-    changeset_of<set_env<testing::component<0>>> setup{_accumulator, _store.entities};
-    setup.set_env<testing::component<0>>(1);
-    flush();
+    storage.envs.set<testing::component<0>>(1);
 
-    binding b{_store, [](env_of<testing::component<0>> env) {
+    binding b{storage, [](env_of<testing::component<0>> env) {
                   env.get<testing::component<0>>().value = 42;
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
 
-    CHECK_EQ(env_of<const testing::component<0>>{_store.envs}.get<testing::component<0>>().value, 42u);
+    CHECK_EQ(env_of<const testing::component<0>>{storage.envs}.get<testing::component<0>>().value, 42u);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: compiles query on first invocation")
+TEST_CASE_FIXTURE(binding_fixture<"entity initial 0">, "binding::invoke: compiles query on first invocation")
 {
-    [[maybe_unused]] const entity e = create_entity<0>();
     std::size_t row_count = 0;
 
-    binding b{_store, [&row_count](query_of<const testing::component<0>> query) {
+    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
                   row_count = std::distance(query.begin(), query.end());
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
 
     CHECK_EQ(row_count, 1u);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: recompiles cached query after catalog epoch changes")
+TEST_CASE_FIXTURE(binding_fixture<"component 1\nentity initial 0">, "binding::invoke: recompiles cached query after catalog epoch changes")
 {
-    [[maybe_unused]] const entity e0 = create_entity<0>();
     std::size_t row_count = 0;
 
-    binding b{_store, [&row_count](query_of<const testing::component<0>> query) {
+    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
                   row_count = std::distance(query.begin(), query.end());
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
     REQUIRE_EQ(row_count, 1u);
 
-    [[maybe_unused]] const entity e1 = create_entity<0, 1>();
-    b.invoke(_accumulator);
+    testing::scene<"entity added 0 1">::setup(detail::scene_backend{storage.schema, storage.entities, storage.catalog});
+    b.invoke(accumulator);
 
     CHECK_EQ(row_count, 2u);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding::invoke: supports move-only callable state")
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: supports move-only callable state")
 {
     int value = 0;
-    binding b{_store, [state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
+    binding b{storage, [state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
                   value = ++*state;
               }};
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
     CHECK_EQ(value, 1);
 
-    b.invoke(_accumulator);
+    b.invoke(accumulator);
     CHECK_EQ(value, 2);
 }
 
-TEST_CASE_FIXTURE(binding_fixture, "binding: is movable and non-copyable")
+TEST_CASE_FIXTURE(env_fixture, "binding: is movable and non-copyable")
 {
     static_assert(std::is_move_constructible_v<binding>);
     static_assert(std::is_move_assignable_v<binding>);
@@ -423,16 +392,16 @@ TEST_CASE_FIXTURE(binding_fixture, "binding: is movable and non-copyable")
     static_assert(!std::is_copy_assignable_v<binding>);
 
     int calls = 0;
-    binding source{_store, [&calls](env_of<testing::component<0>*>) {
+    binding source{storage, [&calls](env_of<testing::component<0>*>) {
                        ++calls;
                    }};
 
     binding moved(std::move(source));
-    moved.invoke(_accumulator);
+    moved.invoke(accumulator);
 
-    binding assigned{_store, [](env_of<testing::component<0>*>) {}};
+    binding assigned{storage, [](env_of<testing::component<0>*>) {}};
     assigned = std::move(moved);
-    assigned.invoke(_accumulator);
+    assigned.invoke(accumulator);
 
     CHECK_EQ(calls, 2);
 }

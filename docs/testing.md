@@ -4,14 +4,30 @@
 
 Core tests live under [tests/](../tests/), covering the library in `include/ant`
 and `src/`. Extensions keep their tests alongside their implementation
-under `<extension>/tests/`; the scheduler is the current example.
+under `<extension>/tests/`.
 
 | Suite | Location | Purpose |
 | --- | --- | --- |
 | Core unit tests | [tests/unit/src](../tests/unit/src/) | Runtime unit tests using doctest. |
 | Core compile-time API tests | [tests/compile/src](../tests/compile/src/) | Checks that supported API usage compiles and unsupported usage fails to compile. |
 | Core integration tests | `tests/integration/` (to be created) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
+| Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation and backend interface tests using doctest. |
 | Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
+
+Tests for `ant.testing` use public Ant headers. The scene description validates
+relations at compile time. Unit tests call the same `constexpr` parser and
+`validate_relations` functions at runtime to check for `scene_error`.
+Keep storage-specific
+checks in the [core backend tests](../tests/unit/src/detail/store/scene_backend_tests.cpp).
+This lets the testing library suite run without access to Ant's internal
+registry or tables.
+
+Each unit suite owns its `src/main.cpp`. The entry point defines
+`DOCTEST_CONFIG_IMPLEMENT` and calls
+[`ant::testing::install_default_assert_handler()`](../testing/include/ant.testing/doctest.hpp)
+before running doctest. This reports failed Ant assertions as fatal test
+failures with the original condition, optional message and source location.
+Only suites using this header need doctest.
 
 ## Running tests
 
@@ -30,14 +46,22 @@ ctest --test-dir build -L unit --output-on-failure
 ctest --test-dir build -L compile --output-on-failure
 ```
 
-The `unit` label includes unit tests for enabled extensions.
+The `unit` label includes enabled extensions. To run only
+the testing library suite or its parser cases, use
+
+```sh
+ctest --test-dir build/testing/tests --output-on-failure
+ctest --test-dir build/testing/tests -R '^scene parser:' --output-on-failure
+```
+
 Run the full test suite before finishing a code change.
 
-Compile-time tests use `ant_compile_test` for successful compilation and
-`ant_compile_fail_test` for expected compilation failure in
-[tests/compile/CMakeLists.txt](../tests/compile/CMakeLists.txt). CTest builds these
-targets when it runs the tests; they are excluded from the normal build. A
-successful normal build alone does not verify the compile-time suite.
+[Shared CMake helpers](../cmake/AntTests.cmake) register doctest suites
+with `ant_add_unit_tests` and compile-time cases with `ant_compile_test`
+or `ant_compile_fail_test`. Register core compile cases in
+[tests/compile/CMakeLists.txt](../tests/compile/CMakeLists.txt).
+CTest builds these targets on demand, so a normal
+build alone does not verify the compile-time suite.
 
 Expected-failure tests currently accept any ordinary nonzero build exit status;
 they do not check the compiler diagnostic. Keep one invalid operation per file
@@ -91,11 +115,11 @@ Warnings are treated as errors; test changes must not introduce compiler warning
 
 ## Test helpers
 
-The `ant::testing` library provides reusable components, schema factories, and a
+The `ant::testing` library provides reusable components, scenes, and a
 system fixture through the `<ant.testing/...>` headers. Its source lives under
 [testing/](../testing/).
 
-### Indexed components and schema factories
+### Indexed components
 
 [`testing::component<Index>`](../testing/include/ant.testing/component.hpp)
 provides distinct component types without having to declare a separate struct
@@ -103,20 +127,118 @@ for each one. Each has a static `index` and a mutable `std::size_t value` that
 defaults to that index. For example, `component<0>` and `component<1>` are
 different types, and `component<1>{42}` has a value of `42`.
 
-The factories in
-[`<ant.testing/schema.hpp>`](../testing/include/ant.testing/schema.hpp) simplify
-schema setup:
+### Scenes
 
-- `testing::make_schema<T...>()` builds a schema from the supplied types.
-- `testing::make_indexed_schema<N>()` builds a schema containing
-  `component<0>` through `component<N - 1>`.
+[`testing::scene<Text>`](../testing/include/ant.testing/scene.hpp)
+describes initial test data at compile time. The description owns no storage.
+A fixture chooses a backend and owns the resources used by the test.
 
-Together, these helpers make it easy to express different component combinations
-in a test without introducing application-specific types:
+When a test needs only a schema, declare the component indices and call
+`make_schema()` without creating any entities.
 
 ```cpp
-auto schema = ant::testing::make_indexed_schema<2>();
+auto schema = ant::testing::scene<"component 0 1">::make_schema();
 ```
+
+For a scene with entities and relationships, the schema also includes the
+types used by those declarations.
+
+```cpp
+using family = testing::scene<R"(
+    component 2 7
+    relation parenthood one:parent many:child
+
+    entity owner 0=42 1
+    entity existing 0
+    entity added
+
+    link parenthood owner existing
+)">;
+
+using parenthood = family::relation<"parenthood">;
+using parent = family::role<"parent">;
+using child = family::role<"child">;
+
+auto types = family::make_schema();
+```
+
+`make_schema()` registers every component used by an entity and every
+declared relation with its two membership types. In this example, the
+action can also attach components 2 and 7 even though no entity starts
+with either one.
+
+- Write one declaration per line. Blank lines and indentation are optional.
+- `component index [index ...]` registers one or more unsigned decimal
+  indices without attaching anything. Repeated registrations and indices
+  already used on entities are counted once. Only entities take values.
+- `relation name one:role many:other` declares two distinct roles. Each
+  endpoint accepts `one` or `many`. Relation and role names use ASCII letters,
+  digits and underscores and cannot start with a digit.
+- `entity name [index[=value] ...]` declares a live entity. Each name must
+  be a unique C++ member identifier. Indices and values are unsigned decimal
+  integers. A bare index uses that index as the component value.
+- `link relation first second` connects two distinct, previously declared
+  entities in role order. The scene must declare the relation. Both
+  memberships are implicit.
+
+`Scene::relation<Name>` and `Scene::role<Name>` expose types generated from
+text declarations. A relation's name, ordered roles and cardinalities
+determine its C++ type. To share declarations across tests, concatenate
+`scene_text` values with a newline between declarations.
+
+`scene_text<N>` stores exactly `N` characters, excluding the literal’s trailing
+`\0`. It converts to `std::string_view` and preserves embedded null characters.
+
+```cpp
+constexpr testing::scene_text header{"relation assignment one:driver one:vehicle\\n"};
+using assignment = testing::scene<header>::relation<"assignment">;
+using pair = testing::scene<header + testing::scene_text{"entity a\\nentity b"}>;
+```
+
+#### Backend interface
+
+`Scene::setup(backend)` returns `Scene::entities`, an aggregate of named
+`ant::entity` handles in declaration order. For example, the result of
+`family::setup(backend)` has members `owner`, `existing` and `added`. A
+backend may be temporary. The underlying storage must outlive use of the
+handles. The database backend is deferred.
+
+Setup calls the following operations in order. Entity arguments before
+`build` are zero-based declaration indices.
+
+1. `begin(count)` starts a new scene.
+2. `attach<testing::component<I>>(owner, value)` receives each component.
+3. `link<Relation>(first, second)` receives each link.
+4. `build(std::span<entity> handles)` writes actual handles in declaration order.
+
+#### Core test fixtures
+
+The [storage backend](../tests/unit/src/testing/scene_backend.hpp)
+belongs to core unit tests. It validates the schema and link cardinalities
+before allocating entities. Missing schema types, duplicate links and
+cardinality conflicts throw `ant::testing::scene_error`, derived from
+`std::runtime_error`. Invalid scene syntax still fails at compile time.
+After validation, the backend inserts rows directly into their final tables. Entities without components or links have no table row.
+
+Core tests use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
+to own a complete store and the named entity handles. Use
+`auto [storage, entities] = scene_store<family>{};` to access them separately.
+
+The [coalescer fixture](../tests/unit/src/detail/changeset/coalescer_fixture.hpp)
+extends `scene_store<Scene>` with an accumulator and coalescer. Using the
+`family` description above, a core test can start with an existing link
+without invoking the coalescer during setup.
+
+```cpp
+coalescer_fixture<family> ctx;
+ctx.accumulator.emplace_link<parenthood, parent, child>(
+    ctx.entities.owner, ctx.entities.added);
+const auto changes = ctx.coalesce();
+```
+
+`ctx.coalesce()` consumes the fixture accumulator and returns the coalesced
+changes. Use `ctx.coalescer.consume(...)` directly for intermediate batches
+or to control the order of multiple accumulators.
 
 ### System fixture
 
@@ -125,21 +247,6 @@ database initialized from a supplied schema. It provides helpers to create
 entities, set and retrieve environment values, inspect entity components, and
 execute a system. Entity creation, environment setup, and system execution flush
 their accumulated changes before returning.
-
-### Helpers local to the core tests
-
-Some helpers are part of the test suite rather than the exported `ant::testing`
-library. For example,
-[`detail::entity_creator`](../tests/unit/src/detail/store/entity_creator.hpp)
-creates entities directly through the catalog and entity registry for storage
-and query tests. Its `create_entity<Indices...>()` overloads use indexed
-components and optionally accept initial values or explicit `rel_member<Rel, Role>`
-objects alongside default-initialized indexed components. For relationship setup,
-create both endpoint memberships, then call
-`link<Rel, FirstRole, SecondRole>(first, second)`. This helper updates both
-memberships without moving entities between tables, avoids duplicate links, and
-asserts on conflicting single memberships. Empty memberships
-are temporary test setup state and must be linked before querying them.
 
 ## Coverage
 
