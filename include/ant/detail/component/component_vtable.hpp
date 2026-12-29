@@ -18,7 +18,7 @@ template<typename T>
     {
         static constexpr auto invoke_default_construct(void* ptr) -> void
         {
-            std::construct_at(std::launder(reinterpret_cast<T*>(ptr)));
+            std::construct_at(static_cast<T*>(ptr));
         }
 
         static constexpr auto invoke_relocate(void* dst, void* src) noexcept -> void
@@ -42,10 +42,7 @@ template<typename T>
     };
 
     component_vtable vtable{};
-    if constexpr (!std::is_trivially_default_constructible_v<T>)
-    {
-        vtable.default_construct = &invoker::invoke_default_construct;
-    }
+    vtable.default_construct = &invoker::invoke_default_construct;
 
     if constexpr (!std::is_trivially_copyable_v<T>)
     {
