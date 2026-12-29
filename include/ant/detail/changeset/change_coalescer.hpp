@@ -1,5 +1,7 @@
 #pragma once
 
+#include <span>
+
 #include <ant/component/component_bitset.hpp>
 #include <ant/detail/changeset/change.hpp>
 #include <ant/detail/changeset/coalesced_change.hpp>
@@ -45,12 +47,7 @@ private:
         unordered_map<entity, entity> link_second_to_first;
     };
 
-    struct coalescing_link_relation_many_to_many
-    {
-        unordered_map<entity, vector<entity>> link_first_to_seconds;
-        unordered_map<entity, vector<entity>> link_second_to_firsts;
-        unordered_set<entity_pair, entity_pair_hash> links;
-    };
+    using coalescing_link_relation_many_to_many = unordered_set<entity_pair, entity_pair_hash>;
 
     // For either declaration order, the parent is the one role and the child is the many role.
     struct coalescing_link_relation_one_many
@@ -101,9 +98,11 @@ private:
     auto coalesce_destroy_entity_relations() -> void;
     auto coalesce_one_to_one_relations() -> void;
     auto coalesce_one_many_relations() -> void;
+    auto coalesce_many_to_many_relations() -> void;
     auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
+    auto insert_many_end(entity owner, const relation_end_meta& end, std::span<const entity> partners) -> void;
     auto ensure_entity(entity entity) -> coalescing_entity&;
     auto ensure_many_end_change(entity owner, const relation_end_meta& end) -> coalesced_relation_many_end_change&;
 
