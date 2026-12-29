@@ -151,30 +151,12 @@ struct type_list_drop<Count, type_list<>>
 template<std::size_t Count, typename TypeList>
 using type_list_drop_t = typename type_list_drop<Count, TypeList>::type;
 
-// fold concatenate multiple type_lists
+// Compatibility spelling for variadic concatenation.
 template<typename... TypeLists>
-struct type_list_fold_concat;
-
-template<>
-struct type_list_fold_concat<>
-{
-    using type = type_list<>;
-};
-
-template<typename L>
-struct type_list_fold_concat<L>
-{
-    using type = L;
-};
-
-template<typename L, typename R, typename... Rest>
-struct type_list_fold_concat<L, R, Rest...>
-{
-    using type = typename type_list_fold_concat<type_list_concat_t<L, R>, Rest...>::type;
-};
+using type_list_fold_concat = type_list_concat<TypeLists...>;
 
 template<typename... TypeLists>
-using type_list_fold_concat_t = typename type_list_fold_concat<TypeLists...>::type;
+using type_list_fold_concat_t = type_list_concat_t<TypeLists...>;
 
 // unique: removes duplicate types from a type_list
 template<typename In, typename Out = type_list<>>

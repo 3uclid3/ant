@@ -31,8 +31,6 @@ public:
     auto epoch() const noexcept -> std::size_t;
 
 private:
-    compiled_query(query_layout<signature>&& layout, std::size_t epoch);
-
     query_layout<signature> _layout;
     std::size_t _epoch{0};
 };

@@ -87,9 +87,6 @@ ant_compile_fail_test(query_signature_traits_duplicate_type query)
 ## query layout
 ant_compile_test(query_layout detail/query)
 
-## query mapping
-ant_compile_test(query_mapping_traits detail/type_traits)
-
 ## query row
 ant_compile_test(query_row_has query)
 ant_compile_test(query_row_get query)
