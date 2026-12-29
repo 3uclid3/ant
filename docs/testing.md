@@ -11,7 +11,7 @@ under `<extension>/tests/`.
 | Core unit tests | [tests/unit/src](../tests/unit/src/) | Runtime unit tests using doctest. |
 | Core compile-time API tests | [tests/compile/src](../tests/compile/src/) | Checks that supported API usage compiles and unsupported usage fails to compile. |
 | Core integration tests | [tests/integration/src](../tests/integration/src/) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
-| Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation and backend interface tests using doctest. |
+| Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation, backend interface and system fixture tests using doctest. |
 | Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
 
 Tests for `ant.testing` use public Ant headers. The scene description validates
@@ -279,6 +279,11 @@ database initialized from a supplied schema. It provides helpers to create
 entities, set and retrieve environment values, inspect entity components, and
 execute a system. Entity creation, environment setup, and system execution flush
 their accumulated changes before returning.
+
+`get_env<T>()` returns a mutable reference to an existing environment value.
+`get<T>(e)` returns a pointer to the entity's component or `nullptr` if absent.
+Keep the fixture alive while using these results and look them up again after
+a flush.
 
 ## Coverage
 
