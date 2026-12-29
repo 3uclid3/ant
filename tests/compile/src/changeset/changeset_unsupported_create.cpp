@@ -1,3 +1,5 @@
+// expected-error: no matching function .*changeset<.*>::create
+
 #include <ant/changeset.hpp>
 
 namespace ant { namespace {

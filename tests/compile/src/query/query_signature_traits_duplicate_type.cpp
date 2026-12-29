@@ -1,3 +1,5 @@
+// expected-error: query_signature_traits: duplicate type
+
 #include <ant/signature/query_signature_traits.hpp>
 
 #include <ant.testing/component.hpp>

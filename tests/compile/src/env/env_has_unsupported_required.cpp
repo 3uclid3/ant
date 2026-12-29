@@ -1,3 +1,5 @@
+// expected-error: no matching function .*env<.*>::has<
+
 #include <ant/env.hpp>
 
 namespace ant { namespace {

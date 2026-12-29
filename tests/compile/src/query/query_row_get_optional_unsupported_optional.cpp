@@ -1,3 +1,5 @@
+// expected-error: cannot convert .*component.* to .*component[*].* in return
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

@@ -1,3 +1,5 @@
+// expected-error: no matching function .*>::join<.*other_role
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

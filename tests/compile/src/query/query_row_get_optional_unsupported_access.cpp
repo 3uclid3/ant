@@ -1,3 +1,5 @@
+// expected-error: invalid conversion from .*const .*component[*]
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

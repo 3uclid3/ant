@@ -63,11 +63,22 @@ or `ant_compile_fail_test`. Register core compile cases in
 CTest builds these targets on demand, so a normal
 build alone does not verify the compile-time suite.
 
-Expected-failure tests currently accept any ordinary nonzero build exit status;
-they do not check the compiler diagnostic. Keep one invalid operation per file
-and inspect the compiler output when adding a test to confirm that the intended
-API constraint caused the failure. An unrelated build error can otherwise make
-an expected-failure test appear to pass.
+Start each expected-failure `.cpp` file with a single-line comment like this
+one from `type_list_index_of_not_found.cpp`.
+
+```cpp
+// expected-error: type_list_index_of: type not found in type_list
+```
+
+Register the test with `ant_compile_fail_test(type_list_index_of_not_found "")`.
+CTest reads the first line at test time and matches the CMake regular expression
+against GCC's first error message. Prefer a stable fragment of an Ant assertion
+or the rejected operation. Avoid paths, line numbers and exact type formatting.
+
+Keep one invalid operation per file. The test fails if the build succeeds,
+if no error is found, or if the first error does not match. A mismatch prints
+the build output. To see the matched diagnostic for a passing case, run
+`ctest --test-dir build -V -R '^type_list_index_of_not_found$'`.
 
 ## Writing tests
 
