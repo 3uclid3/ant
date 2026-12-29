@@ -7,8 +7,9 @@ one kind of association from another.
 
 ## Definition
 
-A relationship type must directly inherit from exactly one `ant::rel` whose two
-endpoints have distinct role types:
+A relationship type must inherit, directly or indirectly, from exactly one
+`ant::rel` with distinct endpoint roles. For example, both types below use
+the same endpoint definition.
 
 ```cpp
 struct parent;
@@ -16,10 +17,15 @@ struct child;
 
 struct parenthood : ant::rel<ant::one<parent>, ant::many<child>>
 {};
+
+struct adoptive_parenthood : parenthood
+{};
 ```
 
-Indirect inheritance from `ant::rel` is not a relationship declaration. The two
-roles must be distinct because a role identifies an endpoint and its opposite.
+Each relationship type has its own identity and memberships. Register each
+type independently. A join on `parenthood` only observes links created for
+`parenthood`. Multiple `ant::rel` bases are invalid, including those inherited
+through intermediate types.
 
 `one<Role>` represents one related entity in membership storage;
 `many<Role>` represents a collection of related entities. The role names the

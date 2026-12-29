@@ -30,10 +30,17 @@ struct rel_traits<rel<First, Second>>
         static constexpr ant::cardinality cardinality = detail::role_cardinality_of_v<Second>;
     };
 
+    static_assert(!std::is_same_v<typename first::role, typename second::role>, "Relationship endpoints must have distinct roles");
+
     template<typename Role>
+    static constexpr bool has_role = std::is_same_v<Role, typename first::role> || std::is_same_v<Role, typename second::role>;
+
+    template<typename Role>
+    requires(has_role<Role>)
     using end = std::conditional_t<std::is_same_v<Role, typename first::role>, first, second>;
 
     template<typename Role>
+    requires(has_role<Role>)
     using opposite_end = std::conditional_t<std::is_same_v<Role, typename first::role>, second, first>;
 };
 

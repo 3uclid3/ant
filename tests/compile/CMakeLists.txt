@@ -5,6 +5,9 @@ ant_compile_fail_test(type_list_drop_out_of_range "")
 
 ## relation
 ant_compile_test(rel_member_cardinality relation)
+ant_compile_test(rel_indirect_base relation)
+ant_compile_fail_test(rel_multiple_bases relation)
+ant_compile_fail_test(rel_duplicate_role relation)
 
 ## function_traits
 ant_compile_test(function_traits detail/type_traits)
@@ -78,6 +81,8 @@ ant_compile_fail_test(query_row_get_unsupported_type query)
 
 ## query row joins
 ant_compile_test(query_row_join query)
+ant_compile_fail_test(query_join_invalid_role query)
+ant_compile_fail_test(query_nested_join_invalid_role query)
 ant_compile_fail_test(query_row_join_invalid_relationship query)
 ant_compile_fail_test(query_row_join_invalid_role query)
 ant_compile_fail_test(query_row_join_undeclared_relationship query)

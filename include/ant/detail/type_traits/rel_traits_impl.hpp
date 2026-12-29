@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstddef>
+#include <meta>
 #include <type_traits>
 
 #include <ant/rel.hpp>
@@ -66,15 +68,38 @@ struct role_cardinality_of<many<Role>>
 template<typename T>
 constexpr cardinality role_cardinality_of_v = role_cardinality_of<T>::value;
 
-// retrieve the base type of a relation
+struct rel_bases
+{
+    std::meta::info type = ^^std::nullptr_t;
+    std::size_t count = 0;
+};
+
+consteval auto find_rel_bases(std::meta::info type) -> rel_bases
+{
+    if (std::meta::has_template_arguments(type) && std::meta::template_of(type) == ^^rel)
+    {
+        return {type, 1};
+    }
+
+    rel_bases result;
+    for (auto base : std::meta::bases_of(type, std::meta::access_context::unchecked()))
+    {
+        const auto inherited = find_rel_bases(std::meta::type_of(base));
+        if (inherited.count != 0)
+        {
+            result.type = inherited.type;
+            result.count += inherited.count;
+        }
+    }
+    return result;
+}
+
 template<typename T>
 struct rel_base_of_impl
 {
-    template<typename First, typename Second>
-    static auto get_rel_base_of(const rel<First, Second>*) -> rel<First, Second>;
-    static auto get_rel_base_of(...) -> std::nullptr_t;
-
-    using type = decltype(get_rel_base_of(std::declval<T*>()));
+    static constexpr auto bases = std::is_class_v<T> ? find_rel_bases(^^T) : rel_bases{};
+    static_assert(bases.count <= 1, "A relationship must inherit from exactly one rel");
+    using type = [:bases.type:];
 };
 
 template<typename T>
