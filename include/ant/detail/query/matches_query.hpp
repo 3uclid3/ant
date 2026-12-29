@@ -23,7 +23,7 @@ auto matches_query(const query_cursor& cursor, query_layout_view<Signature> layo
     return [&]<typename... Joins>(type_list<Joins...>) {
         return ([&] {
             using traits = query_join_signature_traits<Joins>;
-            using member_type = rel_member<typename traits::rel, typename traits::role>;
+            using member_type = typename query_join_member<Joins>::type;
             const auto& member = cursor.table().template at<member_type>(cursor.row_index(), layout.template column<member_type>(cursor.table_index()));
             const auto child_layout = layout.template sublayout<typename traits::rel, typename traits::role>();
             const auto tables = child_layout.tables();

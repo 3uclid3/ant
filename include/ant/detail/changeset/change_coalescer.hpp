@@ -63,6 +63,7 @@ private:
     coalesced_changes _changes;
     unordered_map<entity, coalescing_entity> _changing_entities;
     vector<link_one_to_one_change> _link_one_to_one_changes;
+    vector<unlink_one_to_one_change> _unlink_one_to_one_changes;
 };
 
 } // namespace detail

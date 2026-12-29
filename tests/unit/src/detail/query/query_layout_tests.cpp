@@ -22,10 +22,11 @@ struct fixture
 
 TEST_CASE_FIXTURE(fixture, "query_layout::build: requires membership and rejects excluded tables")
 {
-    using membership = rel_member<relation, child>;
+    using membership = rel_member<relation, parent>;
     using signature = query_signature<const component<0>, exclude<component<1>>, join<relation, child, component<2>>>;
 
     _catalog.ensure_of(component_bitset_of<component<0>>());
+    _catalog.ensure_of(component_bitset_of<component<0>, rel_member<relation, child>>());
     _catalog.ensure_of(component_bitset_of<component<0>, component<1>, membership>());
     const auto selected = _catalog.ensure_of(component_bitset_of<component<0>, membership>());
 
@@ -35,13 +36,13 @@ TEST_CASE_FIXTURE(fixture, "query_layout::build: requires membership and rejects
     query_layout_view view = layout.view();
     std::span tables = view.tables();
 
-    REQUIRE_GE(tables.size(), 1);
+    REQUIRE_EQ(tables.size(), 1);
     CHECK_EQ(tables[0], &_catalog.at(selected));
 }
 
 TEST_CASE_FIXTURE(fixture, "query_layout::column: maps components and membership for each table")
 {
-    using membership = rel_member<relation, child>;
+    using membership = rel_member<relation, parent>;
     using signature = query_signature<const component<0>, const component<1>*, join<relation, child, component<2>>>;
     const auto absent = _catalog.ensure_of(component_bitset_of<component<0>, membership>());
     const auto present = _catalog.ensure_of(component_bitset_of<component<0>, component<1>, membership>());
@@ -70,7 +71,7 @@ TEST_CASE_FIXTURE(fixture, "query_layout::column: maps components and membership
 
 TEST_CASE_FIXTURE(fixture, "query_layout::sublayout: selects nested subtrees and following siblings")
 {
-    using membership = rel_member<relation, child>;
+    using membership = rel_member<relation, parent>;
     using nested = join<relation, child, component<2>>;
     using signature = query_signature<component<0>,
                                       join<relation, parent, component<1>, nested>,

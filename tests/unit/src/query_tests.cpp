@@ -23,10 +23,10 @@ struct nested_relation : rel<one<parent>, many<child>>
 
 struct fixture
 {
-    using children_member = rel_member<iterator_relation, child>;
     using parent_member = rel_member<iterator_relation, parent>;
-    using nested_children_member = rel_member<nested_relation, child>;
+    using child_member = rel_member<iterator_relation, child>;
     using nested_parent_member = rel_member<nested_relation, parent>;
+    using nested_child_member = rel_member<nested_relation, child>;
 
     schema _schema{[]<std::size_t... I>(std::index_sequence<I...>) {
         return testing::make_schema<testing::component<I>..., iterator_relation, nested_relation>();
@@ -127,10 +127,10 @@ TEST_CASE_FIXTURE(fixture, "query::iterator: postfix increment advances the iter
 
 TEST_CASE_FIXTURE(fixture, "query::begin: skips roots failing required joins")
 {
-    const auto failing = _creator.create_entity<0>(children_member{});
-    const auto matching = _creator.create_entity<0>(children_member{});
-    const auto child_without_required_component = _creator.create_entity<2>(parent_member{});
-    const auto matching_child = _creator.create_entity<1>(parent_member{});
+    const auto failing = _creator.create_entity<0>(parent_member{});
+    const auto matching = _creator.create_entity<0>(parent_member{});
+    const auto child_without_required_component = _creator.create_entity<2>(child_member{});
+    const auto matching_child = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(failing, child_without_required_component);
     _creator.link<iterator_relation, parent, child>(matching, matching_child);
@@ -145,12 +145,12 @@ TEST_CASE_FIXTURE(fixture, "query::begin: skips roots failing required joins")
 
 TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins within a table")
 {
-    const auto first = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<0>(children_member{});
-    const auto second = _creator.create_entity<0>(children_member{});
-    const auto first_child = _creator.create_entity<1>(parent_member{});
-    const auto failing_child = _creator.create_entity<2>(parent_member{});
-    const auto second_child = _creator.create_entity<1>(parent_member{});
+    const auto first = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<0>(parent_member{});
+    const auto second = _creator.create_entity<0>(parent_member{});
+    const auto first_child = _creator.create_entity<1>(child_member{});
+    const auto failing_child = _creator.create_entity<2>(child_member{});
+    const auto second_child = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(first, first_child);
     _creator.link<iterator_relation, parent, child>(failing, failing_child);
@@ -171,12 +171,12 @@ TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins 
 
 TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins across tables")
 {
-    const auto first = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<0, 2>(children_member{});
-    const auto second = _creator.create_entity<0, 2>(children_member{});
-    const auto first_child = _creator.create_entity<1>(parent_member{});
-    const auto failing_child = _creator.create_entity<2>(parent_member{});
-    const auto second_child = _creator.create_entity<1>(parent_member{});
+    const auto first = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<0, 2>(parent_member{});
+    const auto second = _creator.create_entity<0, 2>(parent_member{});
+    const auto first_child = _creator.create_entity<1>(child_member{});
+    const auto failing_child = _creator.create_entity<2>(child_member{});
+    const auto second_child = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(first, first_child);
     _creator.link<iterator_relation, parent, child>(failing, failing_child);
@@ -197,10 +197,10 @@ TEST_CASE_FIXTURE(fixture, "query::iterator: skips roots failing required joins 
 
 TEST_CASE_FIXTURE(fixture, "query::iterator: reaches end after skipping trailing failed joins")
 {
-    const auto matching = _creator.create_entity<0>(children_member{});
-    const auto trailing = _creator.create_entity<0, 2>(children_member{});
-    const auto matching_child = _creator.create_entity<1>(parent_member{});
-    const auto trailing_child = _creator.create_entity<2>(parent_member{});
+    const auto matching = _creator.create_entity<0>(parent_member{});
+    const auto trailing = _creator.create_entity<0, 2>(parent_member{});
+    const auto matching_child = _creator.create_entity<1>(child_member{});
+    const auto trailing_child = _creator.create_entity<2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(matching, matching_child);
     _creator.link<iterator_relation, parent, child>(trailing, trailing_child);
@@ -219,12 +219,12 @@ TEST_CASE_FIXTURE(fixture, "query::iterator: reaches end after skipping trailing
 
 TEST_CASE_FIXTURE(fixture, "query::iterator: std::distance counts only roots satisfying required joins")
 {
-    const auto first = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<0>(children_member{});
-    const auto second = _creator.create_entity<0, 2>(children_member{});
-    const auto first_child = _creator.create_entity<1>(parent_member{});
-    const auto failing_child = _creator.create_entity<2>(parent_member{});
-    const auto second_child = _creator.create_entity<1>(parent_member{});
+    const auto first = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<0>(parent_member{});
+    const auto second = _creator.create_entity<0, 2>(parent_member{});
+    const auto first_child = _creator.create_entity<1>(child_member{});
+    const auto failing_child = _creator.create_entity<2>(child_member{});
+    const auto second_child = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(first, first_child);
     _creator.link<iterator_relation, parent, child>(failing, failing_child);
@@ -239,10 +239,10 @@ TEST_CASE_FIXTURE(fixture, "query::iterator: std::distance counts only roots sat
 
 TEST_CASE_FIXTURE(fixture, "query::begin: equals end when every root fails required joins")
 {
-    const auto failing = _creator.create_entity<0>(children_member{});
-    const auto failing_extra = _creator.create_entity<0, 2>(children_member{});
-    const auto failing_child = _creator.create_entity<2>(parent_member{});
-    const auto failing_extra_child = _creator.create_entity<2>(parent_member{});
+    const auto failing = _creator.create_entity<0>(parent_member{});
+    const auto failing_extra = _creator.create_entity<0, 2>(parent_member{});
+    const auto failing_child = _creator.create_entity<2>(child_member{});
+    const auto failing_extra_child = _creator.create_entity<2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(failing, failing_child);
     _creator.link<iterator_relation, parent, child>(failing_extra, failing_extra_child);
@@ -256,8 +256,8 @@ TEST_CASE_FIXTURE(fixture, "query::begin: equals end when every root fails requi
 
 TEST_CASE_FIXTURE(fixture, "query::row: rejects roots failing required joins")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<2>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -270,8 +270,8 @@ TEST_CASE_FIXTURE(fixture, "query::row: rejects roots failing required joins")
 
 TEST_CASE_FIXTURE(fixture, "query::row: accepts roots satisfying required joins")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -286,10 +286,10 @@ TEST_CASE_FIXTURE(fixture, "query::row: accepts roots satisfying required joins"
 
 TEST_CASE_FIXTURE(fixture, "query_row::join one: returns the specifically linked entity")
 {
-    const auto other_parent = _creator.create_entity<0>(children_member{});
-    const auto linked_parent = _creator.create_entity<0>(children_member{});
-    const auto other_child = _creator.create_entity<1>(parent_member{});
-    const auto linked_child = _creator.create_entity<1>(parent_member{});
+    const auto other_parent = _creator.create_entity<0>(parent_member{});
+    const auto linked_parent = _creator.create_entity<0>(parent_member{});
+    const auto other_child = _creator.create_entity<1>(child_member{});
+    const auto linked_child = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(other_parent, other_child);
     _creator.link<iterator_relation, parent, child>(linked_parent, linked_child);
@@ -306,8 +306,8 @@ TEST_CASE_FIXTURE(fixture, "query_row::join one: returns the specifically linked
 
 TEST_CASE_FIXTURE(fixture, "query_row::join one: component access writes through to the linked entity")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -326,9 +326,9 @@ TEST_CASE_FIXTURE(fixture, "query_row::join one: component access writes through
 
 TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips related entities missing required components")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<2>(parent_member{});
-    const auto matching = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<2>(child_member{});
+    const auto matching = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, failing);
     _creator.link<iterator_relation, parent, child>(root, matching);
@@ -346,10 +346,10 @@ TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips related entities missing re
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: advances past related entities with excluded components")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto first = _creator.create_entity<1>(parent_member{});
-    const auto excluded = _creator.create_entity<1, 2>(parent_member{});
-    const auto second = _creator.create_entity<1, 3>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto first = _creator.create_entity<1>(child_member{});
+    const auto excluded = _creator.create_entity<1, 2>(child_member{});
+    const auto second = _creator.create_entity<1, 3>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, first);
     _creator.link<iterator_relation, parent, child>(root, excluded);
@@ -374,9 +374,9 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: advances past related entities
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: reaches end after trailing nonmatches")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto matching = _creator.create_entity<1>(parent_member{});
-    const auto trailing = _creator.create_entity<2>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto matching = _creator.create_entity<1>(child_member{});
+    const auto trailing = _creator.create_entity<2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, matching);
     _creator.link<iterator_relation, parent, child>(root, trailing);
@@ -397,8 +397,8 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: reaches end after trailing non
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment returns the previous iterator")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -418,8 +418,8 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment returns the 
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment advances the iterator")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -439,12 +439,12 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: postfix increment advances the
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: std::distance counts only matching related entities")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto first = _creator.create_entity<1>(parent_member{});
-    const auto failing = _creator.create_entity<2>(parent_member{});
-    const auto second = _creator.create_entity<1, 3>(parent_member{});
-    const auto other_root = _creator.create_entity<0>(children_member{});
-    const auto unrelated = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto first = _creator.create_entity<1>(child_member{});
+    const auto failing = _creator.create_entity<2>(child_member{});
+    const auto second = _creator.create_entity<1, 3>(child_member{});
+    const auto other_root = _creator.create_entity<0>(parent_member{});
+    const auto unrelated = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, first);
     _creator.link<iterator_relation, parent, child>(root, failing);
@@ -463,8 +463,8 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: std::distance counts only matc
 
 TEST_CASE_FIXTURE(fixture, "query_rows::row: returns a matching related entity")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -482,10 +482,10 @@ TEST_CASE_FIXTURE(fixture, "query_rows::row: returns a matching related entity")
 
 TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an unrelated matching entity")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto other_root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
-    const auto unrelated = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto other_root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
+    const auto unrelated = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
     _creator.link<iterator_relation, parent, child>(other_root, unrelated);
@@ -502,9 +502,9 @@ TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an unrelated matching entit
 
 TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a related entity missing required components")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto matching = _creator.create_entity<1>(parent_member{});
-    const auto failing = _creator.create_entity<2>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto matching = _creator.create_entity<1>(child_member{});
+    const auto failing = _creator.create_entity<2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, matching);
     _creator.link<iterator_relation, parent, child>(root, failing);
@@ -521,8 +521,8 @@ TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a related entity missing re
 
 TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an absent entity")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -538,8 +538,8 @@ TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects an absent entity")
 
 TEST_CASE_FIXTURE(fixture, "query_rows::iterator: component access uses the selected child table's columns")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1, 2>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1, 2>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -558,11 +558,11 @@ TEST_CASE_FIXTURE(fixture, "query_rows::iterator: component access uses the sele
 
 TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips a child whose nested join fails")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<1>(parent_member{}, nested_children_member{});
-    const auto matching = _creator.create_entity<1>(parent_member{}, nested_children_member{});
-    const auto failing_leaf = _creator.create_entity<3>(nested_parent_member{});
-    const auto matching_leaf = _creator.create_entity<2>(nested_parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<1>(child_member{}, nested_parent_member{});
+    const auto matching = _creator.create_entity<1>(child_member{}, nested_parent_member{});
+    const auto failing_leaf = _creator.create_entity<3>(nested_child_member{});
+    const auto matching_leaf = _creator.create_entity<2>(nested_child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, failing);
     _creator.link<iterator_relation, parent, child>(root, matching);
@@ -582,11 +582,11 @@ TEST_CASE_FIXTURE(fixture, "query_rows::begin: skips a child whose nested join f
 
 TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a child whose nested join fails")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto failing = _creator.create_entity<1>(parent_member{}, nested_children_member{});
-    const auto matching = _creator.create_entity<1>(parent_member{}, nested_children_member{});
-    const auto failing_leaf = _creator.create_entity<3>(nested_parent_member{});
-    const auto matching_leaf = _creator.create_entity<2>(nested_parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto failing = _creator.create_entity<1>(child_member{}, nested_parent_member{});
+    const auto matching = _creator.create_entity<1>(child_member{}, nested_parent_member{});
+    const auto failing_leaf = _creator.create_entity<3>(nested_child_member{});
+    const auto matching_leaf = _creator.create_entity<2>(nested_child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, failing);
     _creator.link<iterator_relation, parent, child>(root, matching);
@@ -605,9 +605,9 @@ TEST_CASE_FIXTURE(fixture, "query_rows::row: rejects a child whose nested join f
 
 TEST_CASE_FIXTURE(fixture, "query_row::join: traverses nested many joins")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{}, nested_children_member{});
-    const auto leaf = _creator.create_entity<2>(nested_parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{}, nested_parent_member{});
+    const auto leaf = _creator.create_entity<2>(nested_child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
     _creator.link<nested_relation, parent, child>(related, leaf);
@@ -627,8 +627,8 @@ TEST_CASE_FIXTURE(fixture, "query_row::join: traverses nested many joins")
 
 TEST_CASE_FIXTURE(fixture, "query_row::join: traverses a single join nested inside a many join")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 
@@ -646,8 +646,8 @@ TEST_CASE_FIXTURE(fixture, "query_row::join: traverses a single join nested insi
 
 TEST_CASE_FIXTURE(fixture, "query_row::join: traverses a many join nested inside a single join")
 {
-    const auto root = _creator.create_entity<0>(children_member{});
-    const auto related = _creator.create_entity<1>(parent_member{});
+    const auto root = _creator.create_entity<0>(parent_member{});
+    const auto related = _creator.create_entity<1>(child_member{});
 
     _creator.link<iterator_relation, parent, child>(root, related);
 

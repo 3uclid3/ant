@@ -128,8 +128,21 @@ auto change_coalescer::consume_change(link_many_to_many_change&) -> void
 {
 }
 
-auto change_coalescer::consume_change(unlink_one_to_one_change&) -> void
+auto change_coalescer::consume_change(unlink_one_to_one_change& change) -> void
 {
+    if (is_being_destroyed(change.first, change.second))
+    {
+        return;
+    }
+
+    if (std::ranges::any_of(_unlink_one_to_one_changes, [&change](const auto& unlink) {
+            return unlink.relation == change.relation && unlink.first == change.first && unlink.second == change.second;
+        }))
+    {
+        return;
+    }
+
+    _unlink_one_to_one_changes.push_back(change);
 }
 
 auto change_coalescer::consume_change(unlink_one_to_many_change&) -> void
@@ -195,7 +208,7 @@ auto change_coalescer::coalesce_destroy_entity_relations() -> void
 
             std::span related = self_end_meta.vtable.read(tbl, loc.row);
 
-            if (opposite_end_meta.cardinality == cardinality::one)
+            if (self_end_meta.cardinality == cardinality::one)
             {
                 for (entity e : related)
                 {
@@ -237,6 +250,36 @@ auto change_coalescer::coalesce_destroy_entity_relations() -> void
 
 auto change_coalescer::coalesce_one_to_one_relations() -> void
 {
+    for (const auto& change : _unlink_one_to_one_changes)
+    {
+        if (is_being_destroyed(change.first, change.second))
+        {
+            continue;
+        }
+
+        std::erase_if(_link_one_to_one_changes, [&change](const auto& link) {
+            return link.relation == change.relation && link.first == change.first && link.second == change.second;
+        });
+
+        const auto loc = _entity_registry.locate(change.first);
+        if (loc == entity_location::invalid)
+        {
+            continue;
+        }
+
+        const auto& member_on_first = change.relation->first;
+        const auto& member_on_second = change.relation->second;
+        const table& tbl = _catalog.at(loc.table);
+        if (!tbl.components().test(member_on_first.rel_member) || member_on_first.vtable.read(tbl, loc.row).front() != change.second)
+        {
+            continue;
+        }
+
+        _changing_entities[change.first].detach_components.set_safe(member_on_first.rel_member);
+        _changing_entities[change.second].detach_components.set_safe(member_on_second.rel_member);
+    }
+    _unlink_one_to_one_changes.clear();
+
     for (auto& change : _link_one_to_one_changes)
     {
         if (is_being_destroyed(change.first, change.second))
@@ -244,29 +287,31 @@ auto change_coalescer::coalesce_one_to_one_relations() -> void
             continue;
         }
 
+        const auto& member_on_first = change.relation->first;
+        const auto& member_on_second = change.relation->second;
         const auto loc_first = _entity_registry.locate(change.first);
         const auto loc_second = _entity_registry.locate(change.second);
 
-        ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(change.relation->first.rel_member));
-        ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(change.relation->second.rel_member));
+        ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(member_on_first.rel_member));
+        ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(member_on_second.rel_member));
 
         auto& changing_first = _changing_entities[change.first];
         auto& changing_second = _changing_entities[change.second];
 
-        if (changing_first.attach_components.test(change.relation->first.rel_member)
-            || changing_second.attach_components.test(change.relation->second.rel_member))
+        if (changing_first.attach_components.test(member_on_first.rel_member)
+            || changing_second.attach_components.test(member_on_second.rel_member))
         {
             continue;
         }
 
-        changing_first.attach_components.set_safe(change.relation->first.rel_member);
-        changing_first.attach_component_ctors.emplace_back(change.relation->first.vtable.construct(
-            _schema.component_meta_of(change.relation->first.rel_member),
+        changing_first.attach_components.set_safe(member_on_first.rel_member);
+        changing_first.attach_component_ctors.emplace_back(member_on_first.vtable.construct(
+            _schema.component_meta_of(member_on_first.rel_member),
             std::span{&change.second, 1}));
 
-        changing_second.attach_components.set_safe(change.relation->second.rel_member);
-        changing_second.attach_component_ctors.emplace_back(change.relation->second.vtable.construct(
-            _schema.component_meta_of(change.relation->second.rel_member),
+        changing_second.attach_components.set_safe(member_on_second.rel_member);
+        changing_second.attach_component_ctors.emplace_back(member_on_second.vtable.construct(
+            _schema.component_meta_of(member_on_second.rel_member),
             std::span{&change.first, 1}));
     }
 

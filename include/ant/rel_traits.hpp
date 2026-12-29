@@ -32,6 +32,9 @@ struct rel_traits<rel<First, Second>>
 
     template<typename Role>
     using end = std::conditional_t<std::is_same_v<Role, typename first::role>, first, second>;
+
+    template<typename Role>
+    using opposite_end = std::conditional_t<std::is_same_v<Role, typename first::role>, second, first>;
 };
 
 } // namespace ant

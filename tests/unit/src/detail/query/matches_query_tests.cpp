@@ -45,11 +45,11 @@ TEST_CASE_FIXTURE(fixture, "matches_query: searches past a child whose nested jo
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, join<many_to_many, parent, component<2>>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, child>{});
-    const auto failing = _creator.create_entity<1>(rel_member<one_to_many, parent>{}, rel_member<many_to_many, parent>{});
-    const auto matching = _creator.create_entity<1>(rel_member<one_to_many, parent>{}, rel_member<many_to_many, parent>{});
-    const auto nested_failing = _creator.create_entity<3>(rel_member<many_to_many, child>{});
-    const auto nested_matching = _creator.create_entity<2>(rel_member<many_to_many, child>{});
+    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
+    const auto failing = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
+    const auto matching = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
+    const auto nested_failing = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
+    const auto nested_matching = _creator.create_entity<2>(rel_member<many_to_many, parent>{});
 
     _creator.link<one_to_many, parent, child>(root, failing);
     _creator.link<one_to_many, parent, child>(root, matching);
@@ -67,9 +67,9 @@ TEST_CASE_FIXTURE(fixture, "matches_query: rejects a child failing its nested jo
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, join<many_to_many, parent, component<2>>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, child>{});
-    const auto related = _creator.create_entity<1>(rel_member<one_to_many, parent>{}, rel_member<many_to_many, parent>{});
-    const auto nested = _creator.create_entity<3>(rel_member<many_to_many, child>{});
+    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
+    const auto related = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
+    const auto nested = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
 
     _creator.link<one_to_many, parent, child>(root, related);
     _creator.link<many_to_many, parent, child>(nested, related);
@@ -84,10 +84,10 @@ TEST_CASE_FIXTURE(fixture, "matches_query: requires every sibling join to match"
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>>, join<many_to_many, parent, component<2>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, child>{}, rel_member<many_to_many, parent>{});
-    const auto child_entity = _creator.create_entity<1>(rel_member<one_to_many, parent>{});
-    const auto failing_parent = _creator.create_entity<3>(rel_member<many_to_many, child>{});
-    const auto matching_parent = _creator.create_entity<2>(rel_member<many_to_many, child>{});
+    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{}, rel_member<many_to_many, child>{});
+    const auto child_entity = _creator.create_entity<1>(rel_member<one_to_many, child>{});
+    const auto failing_parent = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
+    const auto matching_parent = _creator.create_entity<2>(rel_member<many_to_many, parent>{});
 
     _creator.link<one_to_many, parent, child>(root, child_entity);
     _creator.link<many_to_many, parent, child>(failing_parent, root);
@@ -106,8 +106,8 @@ TEST_CASE_FIXTURE(fixture, "matches_query: rejects a related entity with an excl
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, exclude<component<3>>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, child>{});
-    const auto excluded_child = _creator.create_entity<1, 3>(rel_member<one_to_many, parent>{});
+    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
+    const auto excluded_child = _creator.create_entity<1, 3>(rel_member<one_to_many, child>{});
 
     _creator.link<one_to_many, parent, child>(root, excluded_child);
 
@@ -121,10 +121,10 @@ TEST_CASE_FIXTURE(fixture, "matches_query: one-to-one join requires the linked e
 {
     using signature = query_signature<component<0>, join<one_to_one, child, component<1>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_one, child>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<one_to_one, child>{});
-    const auto matching = _creator.create_entity<1>(rel_member<one_to_one, parent>{});
-    const auto failing = _creator.create_entity<2>(rel_member<one_to_one, parent>{});
+    const auto root = _creator.create_entity<0>(rel_member<one_to_one, parent>{});
+    const auto failing_root = _creator.create_entity<0>(rel_member<one_to_one, parent>{});
+    const auto matching = _creator.create_entity<1>(rel_member<one_to_one, child>{});
+    const auto failing = _creator.create_entity<2>(rel_member<one_to_one, child>{});
 
     _creator.link<one_to_one, parent, child>(root, matching);
     _creator.link<one_to_one, parent, child>(failing_root, failing);
@@ -140,10 +140,10 @@ TEST_CASE_FIXTURE(fixture, "matches_query: many-to-one join requires the linked 
 {
     using signature = query_signature<component<0>, join<many_to_one, child, component<1>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<many_to_one, child>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_one, child>{});
-    const auto matching = _creator.create_entity<1>(rel_member<many_to_one, parent>{});
-    const auto failing = _creator.create_entity<2>(rel_member<many_to_one, parent>{});
+    const auto root = _creator.create_entity<0>(rel_member<many_to_one, parent>{});
+    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_one, parent>{});
+    const auto matching = _creator.create_entity<1>(rel_member<many_to_one, child>{});
+    const auto failing = _creator.create_entity<2>(rel_member<many_to_one, child>{});
 
     _creator.link<many_to_one, parent, child>(root, matching);
     _creator.link<many_to_one, parent, child>(failing_root, failing);
@@ -159,10 +159,10 @@ TEST_CASE_FIXTURE(fixture, "matches_query: many-to-many join requires at least o
 {
     using signature = query_signature<component<0>, join<many_to_many, child, component<1>>>;
 
-    const auto root = _creator.create_entity<0>(rel_member<many_to_many, child>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_many, child>{});
-    const auto matching = _creator.create_entity<1>(rel_member<many_to_many, parent>{});
-    const auto failing = _creator.create_entity<2>(rel_member<many_to_many, parent>{});
+    const auto root = _creator.create_entity<0>(rel_member<many_to_many, parent>{});
+    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_many, parent>{});
+    const auto matching = _creator.create_entity<1>(rel_member<many_to_many, child>{});
+    const auto failing = _creator.create_entity<2>(rel_member<many_to_many, child>{});
 
     _creator.link<many_to_many, parent, child>(root, failing);
     _creator.link<many_to_many, parent, child>(root, matching);

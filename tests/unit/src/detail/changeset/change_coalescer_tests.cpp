@@ -25,7 +25,7 @@ struct parenthood : rel<one<parent>, many<child>>
 {};
 
 using parent_member = rel_member<parenthood, parent>;
-using children_member = rel_member<parenthood, child>;
+using child_member = rel_member<parenthood, child>;
 
 struct fixture
 {
@@ -75,6 +75,23 @@ auto one_to_one_fixture::check_assignment(coalesced_changes& changes) -> void
     check_member(second, first, rel_member<assignment, vehicle>{});
 }
 
+struct assigned_fixture : one_to_one_fixture
+{
+    using driver_member = rel_member<assignment, driver>;
+    using vehicle_member = rel_member<assignment, vehicle>;
+
+    assigned_fixture();
+
+    entity_creator creator{_schema, registry, tables};
+    const entity a{creator.create_entity(driver_member{})};
+    const entity b{creator.create_entity(vehicle_member{})};
+};
+
+assigned_fixture::assigned_fixture()
+{
+    creator.link<assignment, driver, vehicle>(a, b);
+}
+
 struct relation_fixture
 {
     auto add_child() -> entity;
@@ -85,12 +102,12 @@ struct relation_fixture
     entity_creator creator{_schema, registry, tables};
     change_coalescer coalescer{_schema, registry, tables};
     change_accumulator accumulator{_schema};
-    const entity owner{creator.create_entity<0>(children_member{})};
+    const entity owner{creator.create_entity<0>(parent_member{})};
 };
 
 auto relation_fixture::add_child() -> entity
 {
-    const entity e = creator.create_entity<0>(parent_member{});
+    const entity e = creator.create_entity<0>(child_member{});
     creator.link<parenthood, parent, child>(owner, e);
     return e;
 }
@@ -276,40 +293,56 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: linking two f
     check_assignment(changes);
 }
 
-TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: destroying either endpoint after consuming a one-to-one link discards the whole link")
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: destroying the first endpoint after consuming a one-to-one link discards the whole link")
 {
     accumulator.emplace_link<assignment, driver, vehicle>(first, second);
     coalescer.consume(accumulator);
 
-    entity destroyed = first;
-    SUBCASE("first endpoint") {}
-    SUBCASE("second endpoint") { destroyed = second; }
-
-    accumulator.emplace_destroy(destroyed);
+    accumulator.emplace_destroy(first);
     coalescer.consume(accumulator);
     const auto changes = coalescer.coalesce();
 
     REQUIRE_EQ(changes.destroy_entities.size(), 1);
-    CHECK_EQ(changes.destroy_entities.front().entity, destroyed);
+    CHECK_EQ(changes.destroy_entities.front().entity, first);
     CHECK(changes.entities.empty());
     CHECK(changes.relation_one_end_changes.empty());
 }
 
-TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: the first one-to-one link wins a conflict at either endpoint")
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: destroying the second endpoint after consuming a one-to-one link discards the whole link")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(first, second);
+    coalescer.consume(accumulator);
+
+    accumulator.emplace_destroy(second);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.destroy_entities.size(), 1);
+    CHECK_EQ(changes.destroy_entities.front().entity, second);
+    CHECK(changes.entities.empty());
+    CHECK(changes.relation_one_end_changes.empty());
+}
+
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: the first one-to-one link wins a conflict at the first endpoint")
 {
     const entity competitor = registry.create();
     accumulator.emplace_link<assignment, driver, vehicle>(first, second);
     coalescer.consume(accumulator);
 
-    SUBCASE("first endpoint already claimed")
-    {
-        accumulator.emplace_link<assignment, driver, vehicle>(first, competitor);
-    }
-    SUBCASE("second endpoint already claimed")
-    {
-        accumulator.emplace_link<assignment, driver, vehicle>(competitor, second);
-    }
+    accumulator.emplace_link<assignment, driver, vehicle>(first, competitor);
+    coalescer.consume(accumulator);
+    auto changes = coalescer.coalesce();
 
+    check_assignment(changes);
+}
+
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: the first one-to-one link wins a conflict at the second endpoint")
+{
+    const entity competitor = registry.create();
+    accumulator.emplace_link<assignment, driver, vehicle>(first, second);
+    coalescer.consume(accumulator);
+
+    accumulator.emplace_link<assignment, driver, vehicle>(competitor, second);
     coalescer.consume(accumulator);
     auto changes = coalescer.coalesce();
 
@@ -326,7 +359,72 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: a one-to-one 
     CHECK(coalescer.coalesce().empty());
 }
 
-TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's parent membership")
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink detaches both memberships of an existing one-to-one pair")
+{
+    accumulator.emplace_unlink<assignment, driver, vehicle>(a, b);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK(changes.relation_one_end_changes.empty());
+    for (const auto& change : changes.entities)
+    {
+        CHECK(change.ctors.empty());
+        CHECK_EQ(change.logical_detach_components, change.entity == a ? component_bitset_of<driver_member>() : component_bitset_of<vehicle_member>());
+    }
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink overrides a pending link for an existing one-to-one pair")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(a, b);
+    accumulator.emplace_unlink<assignment, driver, vehicle>(a, b);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK(changes.relation_one_end_changes.empty());
+    for (const auto& change : changes.entities)
+    {
+        CHECK(change.ctors.empty());
+        CHECK_EQ(change.logical_detach_components, change.entity == a ? component_bitset_of<driver_member>() : component_bitset_of<vehicle_member>());
+    }
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink ignores a mismatched one-to-one partner")
+{
+    accumulator.emplace_unlink<assignment, driver, vehicle>(a, second);
+    coalescer.consume(accumulator);
+
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppresses a fresh one-to-one link when link is consumed first")
+{
+    change_accumulator unlink{_schema};
+    unlink.emplace_unlink<assignment, driver, vehicle>(first, second);
+    accumulator.emplace_link<assignment, driver, vehicle>(first, second);
+
+    coalescer.consume(accumulator);
+    coalescer.consume(unlink);
+
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: unlink suppresses a fresh one-to-one link when unlink is consumed first")
+{
+    change_accumulator unlink{_schema};
+    unlink.emplace_unlink<assignment, driver, vehicle>(first, second);
+    accumulator.emplace_link<assignment, driver, vehicle>(first, second);
+
+    coalescer.consume(unlink);
+    coalescer.consume(accumulator);
+
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's membership")
 {
     const entity survivor = add_child();
     accumulator.emplace_destroy(owner);
@@ -336,7 +434,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a pa
 
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(changes.entities.front().entity, survivor);
-    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<parent_member>());
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<child_member>());
     CHECK_EQ(changes.entities.front().new_table_index, tables.ensure_of(component_bitset_of<testing::component<0>>()));
     CHECK(changes.relation_many_end_changes.empty());
 }
@@ -356,7 +454,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroyed sibli
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     const auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, owner);
-    CHECK_EQ(update.rel_member, component_index_of<children_member>());
+    CHECK_EQ(update.rel_member, component_index_of<parent_member>());
     CHECK(update.inserts.empty());
     REQUIRE_EQ(update.removes.size(), 2);
     CHECK(std::ranges::contains(update.removes, a));
@@ -364,7 +462,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroyed sibli
     CHECK(update.update != nullptr);
 }
 
-TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying the last child detaches the surviving parent's children membership")
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying the last child detaches the surviving parent's membership")
 {
     accumulator.emplace_destroy(add_child());
 
@@ -373,7 +471,7 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying the 
 
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(changes.entities.front().entity, owner);
-    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<children_member>());
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<parent_member>());
     CHECK_EQ(changes.entities.front().new_table_index, tables.ensure_of(component_bitset_of<testing::component<0>>()));
     CHECK(changes.relation_many_end_changes.empty());
 }

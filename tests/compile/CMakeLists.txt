@@ -45,6 +45,9 @@ ant_compile_test(type_list "")
 ant_compile_fail_test(type_list_index_of_not_found "")
 ant_compile_fail_test(type_list_drop_out_of_range "")
 
+## relation
+ant_compile_test(rel_member_cardinality relation)
+
 ## function_traits
 ant_compile_test(function_traits detail/type_traits)
 

@@ -13,7 +13,7 @@ template<typename Join>
 struct query_join_member
 {
     using traits = query_join_signature_traits<Join>;
-    using type = rel_member<typename traits::rel, typename traits::role>;
+    using type = rel_member<typename traits::rel, typename rel_traits<typename traits::rel>::template opposite_end<typename traits::role>::role>;
 };
 
 template<typename Signature>

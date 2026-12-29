@@ -12,14 +12,14 @@ template<typename Rel, typename Role>
 struct rel_member;
 
 template<typename Rel, typename Role>
-requires(rel_traits<Rel>::template end<Role>::cardinality == cardinality::one)
+requires(rel_traits<Rel>::template opposite_end<Role>::cardinality == cardinality::one)
 struct rel_member<Rel, Role>
 {
     entity related{entity_traits::invalid()};
 };
 
 template<typename Rel, typename Role>
-requires(rel_traits<Rel>::template end<Role>::cardinality == cardinality::many)
+requires(rel_traits<Rel>::template opposite_end<Role>::cardinality == cardinality::many)
 struct rel_member<Rel, Role>
 {
     vector<ant::entity> related;

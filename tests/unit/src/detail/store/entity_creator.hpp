@@ -133,19 +133,19 @@ auto entity_creator::link(entity first, entity second) -> void
     const auto second_location = _entity_registry.locate(second);
     auto& first_table = _catalog.at(first_location.table);
     auto& second_table = _catalog.at(second_location.table);
-    using first_member = rel_member<Rel, SecondRole>;
-    using second_member = rel_member<Rel, FirstRole>;
+    using first_member = rel_member<Rel, FirstRole>;
+    using second_member = rel_member<Rel, SecondRole>;
     ANT_ASSERT(first_table.column_of<first_member>() != table::npos);
     ANT_ASSERT(second_table.column_of<second_member>() != table::npos);
     auto& first_related = first_table.at<first_member>(first_location.row).related;
     auto& second_related = second_table.at<second_member>(second_location.row).related;
 
     // Check both single endpoints before modifying either side.
-    if constexpr (rel_traits<Rel>::template end<SecondRole>::cardinality == cardinality::one)
+    if constexpr (rel_traits<Rel>::template opposite_end<FirstRole>::cardinality == cardinality::one)
     {
         ANT_ASSERT(first_related == entity_traits::invalid() || first_related == second);
     }
-    if constexpr (rel_traits<Rel>::template end<FirstRole>::cardinality == cardinality::one)
+    if constexpr (rel_traits<Rel>::template opposite_end<SecondRole>::cardinality == cardinality::one)
     {
         ANT_ASSERT(second_related == entity_traits::invalid() || second_related == first);
     }

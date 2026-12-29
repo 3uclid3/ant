@@ -25,9 +25,9 @@ template<typename Rel, typename Role>
 auto relation_end_vtable_of() -> relation_end_vtable
 {
     using traits = rel_traits<Rel>;
-    using end = traits::template end<Role>;
+    using opposite_end = traits::template opposite_end<Role>;
 
-    if constexpr (end::cardinality == cardinality::one)
+    if constexpr (opposite_end::cardinality == cardinality::one)
     {
         return relation_end_vtable{
             .construct = [](const component_meta& meta, std::span<const entity> entities) -> component_construct {

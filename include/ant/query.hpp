@@ -445,7 +445,7 @@ requires(query_row<Signature>::signature_traits::template is_joined<Rel, Role>)
 auto query_row<Signature>::join() noexcept -> query_join_type_of<signature, Rel, Role>
 {
     using sub_row_signature = signature_traits::template joined_signature_of<Rel, Role>;
-    using member_type = detail::rel_member<Rel, Role>;
+    using member_type = detail::rel_member<Rel, typename rel_traits<Rel>::template opposite_end<Role>::role>;
     const auto& member = _cursor.table().template at<member_type>(_cursor.row_index(), _layout.template column<member_type>(_cursor.table_index()));
     const auto child_layout = _layout.template sublayout<Rel, Role>();
 
