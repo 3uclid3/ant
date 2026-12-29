@@ -47,7 +47,7 @@ struct changeset_signature_traits<changeset_signature<Parameters...>>
     static_assert(std::is_same_v<link, type_list_filter_t<detail::is_rel, link>> && std::is_same_v<unlink, type_list_filter_t<detail::is_rel, unlink>>,
                   "changeset_signature_traits: link and unlink require relationship types");
     static_assert(detail::is_component_list_v<type_list_concat_t<attach, detach, set_env, unset_env>>,
-                  "changeset_signature_traits: a relationship cannot be used as a component, use link or unlink instead");
+                  "changeset_signature_traits: a relationship or its membership cannot be used as a component, use link or unlink instead");
     static_assert(std::is_same_v<flatten, type_list_unique_t<flatten>>, "changeset_signature_traits: duplicate parameter(s) in signature");
 };
 

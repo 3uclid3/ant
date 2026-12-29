@@ -40,6 +40,7 @@ public:
         auto operator=(const builder&) -> builder& = delete;
 
         template<typename T>
+        requires(detail::component_type<T> || detail::is_rel_v<T>)
         auto define() -> builder&;
 
         template<detail::component_type T>
@@ -104,6 +105,7 @@ private:
 };
 
 template<typename T>
+requires(detail::component_type<T> || detail::is_rel_v<T>)
 auto schema::builder::define() -> builder&
 {
     if constexpr (detail::is_rel_v<T>)
@@ -129,9 +131,11 @@ template<typename T>
 requires(detail::is_rel_v<T>)
 auto schema::builder::define_relation(const relation_options& options) -> builder&
 {
-    define<detail::rel_member<T, typename rel_traits<T>::first::role>>();
-    define<detail::rel_member<T, typename rel_traits<T>::second::role>>();
+    using first_member = detail::rel_member<T, typename rel_traits<T>::first::role>;
+    using second_member = detail::rel_member<T, typename rel_traits<T>::second::role>;
 
+    define_impl(component_options{}, detail::make_component_meta<first_member>());
+    define_impl(component_options{}, detail::make_component_meta<second_member>());
     define_impl(options, detail::make_relation_meta<T>());
 
     return *this;

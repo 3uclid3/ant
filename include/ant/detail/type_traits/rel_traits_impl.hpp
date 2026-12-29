@@ -103,7 +103,20 @@ struct is_rel : std::bool_constant<
 template<typename T>
 constexpr bool is_rel_v = is_rel<T>::value;
 
+template<typename Rel, typename Role>
+struct rel_member;
+
 template<typename T>
-concept component_type = !is_rel_v<std::remove_cvref_t<T>>;
+inline constexpr bool is_rel_member_v = false;
+
+template<typename Rel, typename Role>
+inline constexpr bool is_rel_member_v<rel_member<Rel, Role>> = true;
+
+// Storage indexes hidden memberships alongside application components.
+template<typename T>
+concept storage_component_type = !is_rel_v<std::remove_cvref_t<T>>;
+
+template<typename T>
+concept component_type = storage_component_type<T> && !is_rel_member_v<std::remove_cvref_t<T>>;
 
 } // namespace ant::detail

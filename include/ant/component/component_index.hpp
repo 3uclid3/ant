@@ -11,7 +11,7 @@ using component_index = detail::component_index;
 
 inline constexpr component_index component_npos = std::numeric_limits<component_index>::max();
 
-template<detail::component_type T>
+template<detail::storage_component_type T>
 [[nodiscard]] auto component_index_of() noexcept -> component_index
 {
     static component_index index = detail::next_component_index();

@@ -30,7 +30,7 @@ struct env_signature_traits<env_signature<Parameters...>>
     static constexpr std::size_t size = type_list_size_v<flatten>;
 
     static_assert(detail::is_component_list_v<type_list_concat_t<required, optional>>,
-                  "env_signature_traits: a relationship cannot be used as an environment component");
+                  "env_signature_traits: a relationship or its membership cannot be used as an environment component");
     static_assert(std::is_same_v<flatten,
                                  type_list_unique_t<flatten>>,
                   "env_signature_traits: duplicate parameter(s) in signature");
