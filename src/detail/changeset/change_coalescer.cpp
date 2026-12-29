@@ -323,8 +323,8 @@ auto change_coalescer::coalesce_one_to_one_relations() -> void
                 continue;
             }
 
-            const auto loc_first = _entity_registry.locate(first);
-            const auto loc_second = _entity_registry.locate(second);
+            ANT_ASSERT_CODE(const auto loc_first = _entity_registry.locate(first));
+            ANT_ASSERT_CODE(const auto loc_second = _entity_registry.locate(second));
 
             ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(member_on_first.rel_member));
             ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(member_on_second.rel_member));

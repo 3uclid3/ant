@@ -1,16 +1,14 @@
 cmake_minimum_required(VERSION 3.30)
 project(ant VERSION 0.1.0 LANGUAGES CXX)
 
-#
-set(CXX_EXTENSIONS OFF)
+set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # warning
 add_library(ant_warnings INTERFACE)
 target_compile_options(ant_warnings INTERFACE
-  $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic -Werror>
-  $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wall -Wextra -Wpedantic -Werror>
-  $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
+  "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall;-Wextra;-Wpedantic;-Werror>"
+  "$<$<CXX_COMPILER_ID:MSVC>:/W4;/WX>"
 )
 
 # ant
