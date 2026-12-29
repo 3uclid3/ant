@@ -1,6 +1,6 @@
 #pragma once
 
-#include <span>
+#include <utility>
 
 #include <ant/component/component_bitset.hpp>
 #include <ant/detail/changeset/change.hpp>
@@ -28,10 +28,12 @@ public:
 
 private:
     using entity_pair = std::pair<entity, entity>;
+    using many_end_key = std::pair<entity, component_index>;
 
-    struct entity_pair_hash
+    struct entity_key_hash
     {
-        auto operator()(const entity_pair& pair) const noexcept -> std::size_t;
+        template<typename T>
+        auto operator()(const std::pair<entity, T>& pair) const noexcept -> std::size_t;
     };
 
     struct coalescing_entity
@@ -44,10 +46,10 @@ private:
     struct coalescing_link_relation_one_to_one
     {
         unordered_map<entity, entity> link_first_to_second;
-        unordered_map<entity, entity> link_second_to_first;
+        unordered_set<entity> claimed_seconds;
     };
 
-    using coalescing_link_relation_many_to_many = unordered_set<entity_pair, entity_pair_hash>;
+    using coalescing_link_relation_many_to_many = unordered_set<entity_pair, entity_key_hash>;
 
     // For either declaration order, the parent is the one role and the child is the many role.
     struct coalescing_link_relation_one_many
@@ -63,7 +65,7 @@ private:
             coalescing_link_relation_one_to_one,
             coalescing_link_relation_many_to_many,
             coalescing_link_relation_one_many>;
-        using unlink_type = unordered_set<entity_pair, entity_pair_hash>;
+        using unlink_type = unordered_set<entity_pair, entity_key_hash>;
 
         template<typename T>
         auto links_as() -> T&;
@@ -85,24 +87,20 @@ private:
     auto consume_change(link_one_to_many_change& change) -> void;
     auto consume_change(link_many_to_one_change& change) -> void;
     auto consume_change(link_many_to_many_change& change) -> void;
-    auto consume_change(unlink_one_to_one_change& change) -> void;
-    auto consume_change(unlink_one_to_many_change& change) -> void;
-    auto consume_change(unlink_many_to_one_change& change) -> void;
-    auto consume_change(unlink_many_to_many_change& change) -> void;
+    auto consume_change(unlink_change& change) -> void;
     auto consume_change(set_change& change) -> void;
     auto consume_change(unset_change& change) -> void;
 
     auto consume_one_many_link(relation_index index, entity parent, entity child) -> void;
-    auto consume_unlink(relation_index index, entity first, entity second) -> void;
 
     auto coalesce_destroy_entity_relations() -> void;
-    auto coalesce_one_to_one_relations() -> void;
-    auto coalesce_one_many_relations() -> void;
-    auto coalesce_many_to_many_relations() -> void;
+    auto coalesce_one_to_one(const relation_meta& meta, const coalescing_relation& relation) -> void;
+    auto coalesce_one_many(const relation_meta& meta, coalescing_relation& relation) -> void;
+    auto coalesce_many_to_many(const relation_meta& meta, const coalescing_relation& relation) -> void;
     auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
-    auto insert_many_end(entity owner, const relation_end_meta& end, std::span<const entity> partners) -> void;
+    auto insert_many_end(entity owner, const relation_end_meta& end, vector<entity>&& partners) -> void;
     auto ensure_entity(entity entity) -> coalescing_entity&;
     auto ensure_many_end_change(entity owner, const relation_end_meta& end) -> coalesced_relation_many_end_change&;
 
@@ -117,6 +115,8 @@ private:
     unordered_map<entity, coalescing_entity> _changing_entities;
     unordered_map<relation_index, coalescing_relation> _changing_relations;
 
+    unordered_set<entity> _destroying_entities;
+    unordered_map<many_end_key, std::size_t, entity_key_hash> _many_end_indices;
     coalesced_changes _changes;
 };
 

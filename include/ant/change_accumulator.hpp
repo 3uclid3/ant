@@ -56,7 +56,7 @@ public:
     auto size() const noexcept -> std::size_t;
 
 private:
-    template<template<cardinality, cardinality> class Change, typename Rel, typename FirstRole, typename SecondRole>
+    template<typename Change, typename Rel, typename FirstRole>
     auto emplace_relation(entity first, entity second) -> void;
 
     const ant::schema* _schema;
@@ -81,14 +81,16 @@ template<typename Rel, typename FirstRole, typename SecondRole>
 requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
 auto change_accumulator::emplace_link(entity first, entity second) -> void
 {
-    emplace_relation<detail::link_change, Rel, FirstRole, SecondRole>(first, second);
+    using traits = rel_traits<Rel>;
+    using change = detail::link_change<traits::first::cardinality, traits::second::cardinality>;
+    emplace_relation<change, Rel, FirstRole>(first, second);
 }
 
 template<typename Rel, typename FirstRole, typename SecondRole>
 requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
 auto change_accumulator::emplace_unlink(entity first, entity second) -> void
 {
-    emplace_relation<detail::unlink_change, Rel, FirstRole, SecondRole>(first, second);
+    emplace_relation<detail::unlink_change, Rel, FirstRole>(first, second);
 }
 
 template<detail::component_type Component, typename... Args>
@@ -103,19 +105,17 @@ auto change_accumulator::emplace_unset() -> void
     _buffer.emplace_back(detail::unset_change{.meta = &_schema->meta_of<Component>()});
 }
 
-template<template<cardinality, cardinality> class Change, typename Rel, typename FirstRole, typename SecondRole>
+template<typename Change, typename Rel, typename FirstRole>
 auto change_accumulator::emplace_relation(entity first, entity second) -> void
 {
-    using traits = rel_traits<Rel>;
     ANT_ASSERT(first != second);
 
-    if constexpr (std::same_as<FirstRole, typename traits::second::role>)
+    if constexpr (std::same_as<FirstRole, typename rel_traits<Rel>::second::role>)
     {
         std::swap(first, second);
     }
 
-    using change = Change<traits::first::cardinality, traits::second::cardinality>;
-    _buffer.emplace_back(change{first, second, &_schema->meta_of<Rel>()});
+    _buffer.emplace_back(Change{first, second, &_schema->meta_of<Rel>()});
 }
 
 } // namespace ant

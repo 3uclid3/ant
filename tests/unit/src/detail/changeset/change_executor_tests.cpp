@@ -453,6 +453,53 @@ TEST_CASE_FIXTURE(collection_swap_fixture, "change_executor::execute: collection
     CHECK(std::ranges::is_permutation(related<parent_member>(owner), std::array{a, c}));
 }
 
+TEST_CASE("change_executor::execute: large many-to-many removals and reinsertion update both ends across rounds")
+{
+    constexpr testing::scene_text text{"relation enrollment many:student many:course\nentity alice\nentity bob"};
+    using enrollment = testing::scene<text>::relation<"enrollment">;
+    using student = enrollment::first_role;
+    using course = enrollment::second_role;
+    using student_member = rel_member<enrollment, student>;
+    using course_member = rel_member<enrollment, course>;
+    relation_fixture<text> ctx;
+    change_coalescer coalescer{ctx.storage.schema, ctx.storage.entities, ctx.storage.catalog};
+    const auto execute = [&] {
+        coalescer.consume(ctx.accumulator);
+        auto changes = coalescer.coalesce();
+        ctx.executor.execute(changes, ctx.accumulator);
+    };
+    const auto [alice, bob] = ctx.entities;
+
+    std::array<entity, 128> courses;
+    for (auto& c : courses)
+    {
+        c = ctx.storage.entities.create();
+        ctx.accumulator.emplace_link<enrollment, student, course>(alice, c);
+        ctx.accumulator.emplace_link<enrollment, student, course>(bob, c);
+    }
+    execute();
+
+    const auto removed = std::span{courses}.first<64>();
+    for (entity c : removed)
+    {
+        ctx.accumulator.emplace_unlink<enrollment, student, course>(alice, c);
+    }
+    execute();
+    CHECK(std::ranges::is_permutation(ctx.related<student_member>(alice), std::span{courses}.last<64>()));
+    for (entity c : removed)
+    {
+        CHECK(std::ranges::equal(ctx.related<course_member>(c), std::array{bob}));
+        ctx.accumulator.emplace_link<enrollment, student, course>(alice, c);
+    }
+
+    execute();
+    CHECK(std::ranges::is_permutation(ctx.related<student_member>(alice), courses));
+    for (entity c : courses)
+    {
+        CHECK(std::ranges::is_permutation(ctx.related<course_member>(c), std::array{alice, bob}));
+    }
+}
+
 using distinct_relations_fixture = relation_fixture<R"(
     entity original
     entity new_parent

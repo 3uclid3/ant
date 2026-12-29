@@ -43,12 +43,8 @@ struct link_change
     const relation_meta* relation{nullptr};
 };
 
-template<cardinality First, cardinality Second>
 struct unlink_change
 {
-    static constexpr cardinality first_cardinality = First;
-    static constexpr cardinality second_cardinality = Second;
-
     ant::entity first;
     ant::entity second;
     const relation_meta* relation{nullptr};
@@ -69,11 +65,6 @@ using link_one_to_many_change = link_change<cardinality::one, cardinality::many>
 using link_many_to_many_change = link_change<cardinality::many, cardinality::many>;
 using link_many_to_one_change = link_change<cardinality::many, cardinality::one>;
 
-using unlink_one_to_one_change = unlink_change<cardinality::one, cardinality::one>;
-using unlink_one_to_many_change = unlink_change<cardinality::one, cardinality::many>;
-using unlink_many_to_many_change = unlink_change<cardinality::many, cardinality::many>;
-using unlink_many_to_one_change = unlink_change<cardinality::many, cardinality::one>;
-
 using change = std::variant<
     destroy_change,
     attach_change,
@@ -82,10 +73,7 @@ using change = std::variant<
     link_one_to_many_change,
     link_many_to_many_change,
     link_many_to_one_change,
-    unlink_one_to_one_change,
-    unlink_one_to_many_change,
-    unlink_many_to_many_change,
-    unlink_many_to_one_change,
+    unlink_change,
     set_change,
     unset_change>;
 
