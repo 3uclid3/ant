@@ -1,3 +1,5 @@
+// expected-error: no matching function .*>::join<.*nested_relationship
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

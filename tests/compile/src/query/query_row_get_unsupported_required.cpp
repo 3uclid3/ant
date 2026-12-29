@@ -1,3 +1,5 @@
+// expected-error: invalid initialization of non-const reference .*component[*]
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

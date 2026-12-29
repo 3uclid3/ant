@@ -1,3 +1,5 @@
+// expected-error: no match for call to .*lambda.*const .*component<0>&
+
 #include <ant/database.hpp>
 
 #include <ant.testing/component.hpp>

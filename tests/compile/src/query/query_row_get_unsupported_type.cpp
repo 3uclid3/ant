@@ -1,3 +1,5 @@
+// expected-error: no matching function .*query_row<.*>::get<
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {

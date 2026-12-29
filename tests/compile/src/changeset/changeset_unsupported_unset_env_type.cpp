@@ -1,3 +1,5 @@
+// expected-error: no matching function .*changeset<.*>::unset_env
+
 #include <ant/changeset.hpp>
 
 #include <ant.testing/component.hpp>
