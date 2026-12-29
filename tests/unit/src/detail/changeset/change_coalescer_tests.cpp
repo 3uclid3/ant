@@ -569,6 +569,91 @@ TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: an existing par
     CHECK(std::ranges::equal(update.inserts, std::array{added}));
 }
 
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unlink removes only the named child once")
+{
+    const entity removed = add_child();
+    const entity staying = add_child();
+    add_child();
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, removed);
+    accumulator.emplace_unlink<parenthood, child, parent>(removed, owner);
+    accumulator.emplace_link<parenthood, parent, child>(owner, staying);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(changes.entities.front().entity, removed);
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<child_member>());
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    const auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, owner);
+    CHECK_EQ(update.rel_member, component_index_of<parent_member>());
+    CHECK(update.inserts.empty());
+    CHECK(std::ranges::equal(update.removes, std::array{removed}));
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unlink of the last child detaches both memberships")
+{
+    const entity removed = add_child();
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, removed);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    CHECK(changes.relation_many_end_changes.empty());
+    REQUIRE_EQ(changes.entities.size(), 2);
+    for (const auto& change : changes.entities)
+    {
+        REQUIRE((change.entity == owner || change.entity == removed));
+        CHECK_EQ(change.logical_detach_components, change.entity == owner ? component_bitset_of<parent_member>() : component_bitset_of<child_member>());
+    }
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unlink ignores a different parent")
+{
+    const entity c = add_child();
+    const entity other = registry.create();
+    accumulator.emplace_unlink<parenthood, parent, child>(other, c);
+    coalescer.consume(accumulator);
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unlink suppresses the same pending pair in either order")
+{
+    const entity p = registry.create();
+    const entity c = registry.create();
+    SUBCASE("link first")
+    {
+        accumulator.emplace_link<parenthood, parent, child>(p, c);
+        accumulator.emplace_unlink<parenthood, parent, child>(p, c);
+    }
+    SUBCASE("unlink first")
+    {
+        accumulator.emplace_unlink<parenthood, parent, child>(p, c);
+        accumulator.emplace_link<parenthood, parent, child>(p, c);
+    }
+    coalescer.consume(accumulator);
+    CHECK(coalescer.coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: one-to-many unlink shares a collection update with destruction and linking")
+{
+    const entity removed = add_child();
+    const entity destroyed = add_child();
+    const entity added = registry.create();
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, removed);
+    accumulator.emplace_unlink<parenthood, parent, child>(owner, destroyed);
+    accumulator.emplace_destroy(destroyed);
+    accumulator.emplace_link<parenthood, parent, child>(owner, added);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    const auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, owner);
+    CHECK(std::ranges::is_permutation(update.removes, std::array{removed, destroyed}));
+    CHECK(std::ranges::equal(update.inserts, std::array{added}));
+}
+
 TEST_CASE_FIXTURE(relation_fixture, "change_coalescer::coalesce: destroying a parent detaches the surviving child's membership")
 {
     const entity survivor = add_child();

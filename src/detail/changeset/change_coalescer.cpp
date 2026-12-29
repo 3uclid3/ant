@@ -179,8 +179,14 @@ auto change_coalescer::consume_change(unlink_one_to_one_change& change) -> void
     _changing_relations[change.relation->index].unlinks.emplace(change.first, change.second);
 }
 
-auto change_coalescer::consume_change(unlink_one_to_many_change&) -> void
+auto change_coalescer::consume_change(unlink_one_to_many_change& change) -> void
 {
+    if (is_being_destroyed(change.first, change.second))
+    {
+        return;
+    }
+
+    _changing_relations[change.relation->index].unlinks.emplace(change.first, change.second);
 }
 
 auto change_coalescer::consume_change(unlink_many_to_one_change&) -> void
@@ -273,6 +279,11 @@ auto change_coalescer::coalesce_one_to_one_relations() -> void
     for (const auto& [index, relation] : _changing_relations)
     {
         const auto& meta = _schema.relation_meta_of(index);
+        if (meta.first.cardinality != cardinality::one || meta.second.cardinality != cardinality::one)
+        {
+            continue;
+        }
+
         const auto& member_on_first = meta.first;
         const auto& member_on_second = meta.second;
 
@@ -338,13 +349,41 @@ auto change_coalescer::coalesce_one_to_many_relations() -> void
 {
     for (auto& [index, relation] : _changing_relations)
     {
+        const auto& meta = _schema.relation_meta_of(index);
+        if (meta.first.cardinality != cardinality::one || meta.second.cardinality != cardinality::many)
+        {
+            continue;
+        }
+
+        for (const auto& [first, second] : relation.unlinks)
+        {
+            if (is_being_destroyed(first, second))
+            {
+                continue;
+            }
+
+            const auto loc = _entity_registry.locate(second);
+            if (loc == entity_location::invalid)
+            {
+                continue;
+            }
+
+            const table& tbl = _catalog.at(loc.table);
+            if (!tbl.components().test(meta.second.rel_member) || meta.second.vtable.read(tbl, loc.row).front() != first)
+            {
+                continue;
+            }
+
+            _changing_entities[second].detach_components.set_safe(meta.second.rel_member);
+            ensure_many_end_change(first, meta.first).removes.push_back(second);
+        }
+
         auto* links = relation.links_if<coalescing_link_relation_one_to_many>();
         if (!links)
         {
             continue;
         }
 
-        const auto& meta = _schema.relation_meta_of(index);
         for (auto& [first, seconds] : links->link_first_to_seconds)
         {
             if (is_being_destroyed(first))
@@ -353,7 +392,7 @@ auto change_coalescer::coalesce_one_to_many_relations() -> void
             }
 
             std::erase_if(seconds, [&](entity second) {
-                if (is_being_destroyed(second))
+                if (is_being_destroyed(second) || relation.unlinks.contains({first, second}))
                 {
                     return true;
                 }

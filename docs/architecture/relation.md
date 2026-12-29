@@ -62,7 +62,6 @@ ant::changeset_of<ant::link<parenthood>, ant::unlink<parenthood>> changes;
 
 changes.link<parenthood, parent, child>(parent_entity, child_entity);
 changes.unlink<parenthood, parent, child>(parent_entity, child_entity);
-changes.unlink<parenthood, child>(child_entity);
 ```
 
 The role arguments associate each entity argument with an endpoint. A call with
@@ -97,20 +96,15 @@ changes:
 
 ### Unlinking
 
-The two-entity overload identifies an edge to unlink; the cardinality rules
-below can cause additional edges to be removed. The one-entity overload removes
-the named entity from the relationship in the specified role.
+Each `unlink` names a single pair. It removes that link from both endpoints
+and leaves all other links intact. Repeating an unlink has no additional
+effect. If the pair does not exist, there is no stored link to remove.
 
-Removing an entity that occupies a `one` endpoint removes all of its links
-in that role. Removing an entity from a `many` endpoint removes only that
-entity's participation. Memberships whose final link disappears are removed. For example, given
-`rel<one<A>, many<B>>` with `a1` linked to `b1`, `b2`, and `b3`:
-
-- `unlink<Rel, A, B>(a1, b1)` removes all three links from `a1` because the
-  edge removal involves its `one<A>` endpoint;
-- `unlink<Rel, A>(a1)` removes all three links from `a1`;
-- `unlink<Rel, B>(b1)` removes only `a1` to `b1`, leaving `a1` linked to `b2`
-  and `b3`.
+For example, suppose parent `P` has children `C1`, `C2`, and `C3`.
+`changes.unlink<parenthood, parent, child>(P, C1)` detaches the child
+membership from `C1` and leaves `P` linked to `C2` and `C3`. To remove
+the remaining links, unlink each pair individually. A membership is
+detached only when no links remain in that role after the flush.
 
 Unlink intentions are applied before link intentions. Unlinking an old `one`
 link and linking a different entity therefore replaces the existing link
