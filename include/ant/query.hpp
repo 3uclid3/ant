@@ -49,7 +49,7 @@ public:
         using iterator_category = std::input_iterator_tag;
         using iterator_concept = std::input_iterator_tag;
 
-        iterator() noexcept = delete;
+        iterator() noexcept = default;
         iterator(const iterator&) noexcept = default;
         iterator& operator=(const iterator&) noexcept = default;
         iterator(iterator&&) noexcept = default;
@@ -67,7 +67,7 @@ public:
         iterator(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept;
 
         detail::query_cursor _cursor;
-        detail::query_layout_view<Signature> _layout;
+        std::optional<detail::query_layout_view<Signature>> _layout;
 
         friend class query<Signature>;
     };
@@ -107,7 +107,7 @@ public:
         using iterator_category = std::input_iterator_tag;
         using iterator_concept = std::input_iterator_tag;
 
-        iterator() noexcept = delete;
+        iterator() noexcept = default;
         iterator(const iterator&) noexcept = default;
         iterator& operator=(const iterator&) noexcept = default;
         iterator(iterator&&) noexcept = default;
@@ -127,9 +127,9 @@ public:
         auto seek_match() noexcept -> void;
 
         detail::query_cursor _cursor;
-        detail::query_layout_view<Signature> _layout;
+        std::optional<detail::query_layout_view<Signature>> _layout;
         std::span<const entity> _related_entities;
-        std::size_t _related_index;
+        std::size_t _related_index{0};
 
         friend class query_rows<Signature>;
     };
@@ -210,7 +210,7 @@ auto query<Signature>::iterator::operator==(const iterator& other) const noexcep
 template<typename Signature>
 auto query<Signature>::iterator::operator++() noexcept -> iterator&
 {
-    while (_cursor.advance() && !detail::matches_query(_cursor, _layout))
+    while (_cursor.advance() && !detail::matches_query(_cursor, *_layout))
     {
     }
     return *this;
@@ -227,7 +227,7 @@ auto query<Signature>::iterator::operator++(int) noexcept -> iterator
 template<typename Signature>
 auto query<Signature>::iterator::operator*() const noexcept -> row_type
 {
-    return row_type(_cursor, _layout);
+    return row_type(_cursor, *_layout);
 }
 
 template<typename Signature>
@@ -235,7 +235,7 @@ query<Signature>::iterator::iterator(detail::query_cursor cursor, detail::query_
     : _cursor(std::move(cursor))
     , _layout(layout)
 {
-    if (_cursor.is_valid() && !detail::matches_query(_cursor, _layout))
+    if (_cursor.is_valid() && !detail::matches_query(_cursor, *_layout))
     {
         ++(*this);
     }
@@ -312,7 +312,7 @@ auto query_rows<Signature>::iterator::operator++(int) noexcept -> iterator
 template<typename Signature>
 auto query_rows<Signature>::iterator::operator*() const noexcept -> row_type
 {
-    return row_type(_cursor, _layout);
+    return row_type(_cursor, *_layout);
 }
 
 template<typename Signature>
@@ -327,11 +327,11 @@ query_rows<Signature>::iterator::iterator(std::span<const entity> related_entiti
 template<typename Signature>
 auto query_rows<Signature>::iterator::seek_match() noexcept -> void
 {
-    const auto tables = _layout.tables();
+    const auto tables = _layout->tables();
     for (; _related_index < _related_entities.size(); ++_related_index)
     {
         _cursor = detail::query_cursor{tables, _related_entities[_related_index]};
-        if (_cursor.is_valid() && detail::matches_query(_cursor, _layout))
+        if (_cursor.is_valid() && detail::matches_query(_cursor, *_layout))
         {
             return;
         }

@@ -1,3 +1,5 @@
+#include <ranges>
+
 #include <ant/query.hpp>
 
 namespace ant { namespace {
@@ -18,6 +20,10 @@ struct relationship : rel<one<parent>, many<child>>
 
 struct nested_relationship : rel<one<parent>, many<child>>
 {};
+
+using unfiltered = query_of<join<relationship, child>>;
+static_assert(std::ranges::input_range<unfiltered>);
+static_assert(std::ranges::input_range<query_join_type_of<unfiltered::signature, relationship, child>>);
 
 using single_signature = query_signature<child_component, join<relationship, parent, const root_component>>;
 using many_signature = query_signature<root_component, join<relationship, child, const child_component>>;
