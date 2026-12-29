@@ -14,6 +14,8 @@ function(_ant_add_runtime_tests target label)
   target_compile_definitions(${target} PRIVATE DOCTEST_CONFIG_USE_STD_HEADERS)
   target_compile_options(${target} PRIVATE -fexceptions) # doctest REQUIRE
   doctest_discover_tests(${target} PROPERTIES LABELS ${label})
+  add_test(NAME ${target}_all COMMAND ${target})
+  set_tests_properties(${target}_all PROPERTIES LABELS "${label};aggregate")
 endfunction()
 
 function(ant_add_unit_tests target)

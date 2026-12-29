@@ -44,8 +44,13 @@ For focused runs, select tests by name or suite label:
 ctest --test-dir build -R <name> --output-on-failure
 ctest --test-dir build -L unit --output-on-failure
 ctest --test-dir build -L integration --output-on-failure
+ctest --test-dir build -L aggregate --output-on-failure
 ctest --test-dir build -L compile --output-on-failure
 ```
+
+CTest runs each doctest case separately and also runs each runtime suite in
+one process as `<target>_all` to expose shared state between cases. The
+`aggregate` label selects these full runs across unit and integration suites.
 
 The `unit` label includes enabled extensions. To run only
 the testing library suite or its parser cases, use
