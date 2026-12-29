@@ -20,6 +20,34 @@ using assignment = testing::scene<assignment_schema>::relation<"assignment">;
 using driver = assignment::first_role;
 using vehicle = assignment::second_role;
 
+constexpr testing::scene_text employment_schema{"relation employment many:worker one:company\n"};
+using employment = testing::scene<employment_schema>::relation<"employment">;
+using worker = employment::first_role;
+using company = employment::second_role;
+using worker_member = rel_member<employment, worker>;
+using company_member = rel_member<employment, company>;
+
+template<testing::scene_text Text>
+using employment_fixture = coalescer_fixture<testing::scene<employment_schema + Text>>;
+
+using fresh_employment_fixture = employment_fixture<R"(
+    entity alice
+    entity bob
+    entity office
+    entity other
+)">;
+
+using staffed_fixture = employment_fixture<R"(
+    entity alice
+    entity bob
+    entity carol
+    entity office
+    entity other
+    link employment alice office
+    link employment bob office
+    link employment carol other
+)">;
+
 constexpr testing::scene_text parenthood_schema{"relation parenthood one:parent many:child\n"};
 using parenthood = testing::scene<parenthood_schema>::relation<"parenthood">;
 using parent = testing::scene<parenthood_schema>::role<"parent">;
@@ -856,6 +884,112 @@ TEST_CASE("change_coalescer::coalesce: destroying both endpoints skips relations
     CHECK(changes.entities.empty());
     CHECK(changes.relation_one_end_changes.empty());
     CHECK(changes.relation_many_end_changes.empty());
+}
+
+TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: many-to-one links collect workers and attach reciprocal employers")
+{
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.office);
+    coalescer.consume(accumulator);
+    accumulator.emplace_link<employment, company, worker>(entities.office, entities.bob);
+    auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 3);
+    CHECK(changes.relation_one_end_changes.empty());
+    CHECK(changes.relation_many_end_changes.empty());
+    const auto workers = construct_member<company_member>(storage.schema, changes, entities.office);
+    CHECK(std::ranges::is_permutation(workers.related, std::array{entities.alice, entities.bob}));
+    for (entity e : {entities.alice, entities.bob})
+    {
+        CHECK_EQ(construct_member<worker_member>(storage.schema, changes, e).related, entities.office);
+    }
+}
+
+TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: many-to-one duplicate and competing links retain only the first company")
+{
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.office);
+    accumulator.emplace_link<employment, company, worker>(entities.office, entities.alice);
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.other);
+    auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK_EQ(construct_member<worker_member>(storage.schema, changes, entities.alice).related, entities.office);
+    const auto workers = construct_member<company_member>(storage.schema, changes, entities.office);
+    CHECK(std::ranges::equal(workers.related, std::array{entities.alice}));
+}
+
+TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: many-to-one unlink suppresses only the matching pending pair")
+{
+    accumulator.emplace_unlink<employment, worker, company>(entities.alice, entities.office);
+    accumulator.emplace_link<employment, company, worker>(entities.office, entities.alice);
+    accumulator.emplace_link<employment, worker, company>(entities.bob, entities.office);
+    auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK_EQ(construct_member<worker_member>(storage.schema, changes, entities.bob).related, entities.office);
+    const auto workers = construct_member<company_member>(storage.schema, changes, entities.office);
+    CHECK(std::ranges::equal(workers.related, std::array{entities.bob}));
+}
+
+TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one unlink removes one worker once and preserves the collection")
+{
+    accumulator.emplace_unlink<employment, worker, company>(entities.alice, entities.office);
+    accumulator.emplace_unlink<employment, company, worker>(entities.office, entities.alice);
+    accumulator.emplace_link<employment, worker, company>(entities.bob, entities.office);
+    const auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 1);
+    CHECK_EQ(changes.entities.front().entity, entities.alice);
+    CHECK_EQ(changes.entities.front().logical_detach_components, component_bitset_of<worker_member>());
+    CHECK(changes.relation_one_end_changes.empty());
+    REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
+    const auto& update = changes.relation_many_end_changes.front();
+    CHECK_EQ(update.owner, entities.office);
+    CHECK_EQ(update.rel_member, component_index_of<company_member>());
+    CHECK(std::ranges::equal(update.removes, std::array{entities.alice}));
+    CHECK(update.inserts.empty());
+}
+
+TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one unlink of the last worker detaches both memberships")
+{
+    accumulator.emplace_unlink<employment, company, worker>(entities.other, entities.carol);
+    const auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK(changes.relation_one_end_changes.empty());
+    CHECK(changes.relation_many_end_changes.empty());
+    CHECK(std::ranges::is_permutation(changes.entities, std::array{entities.carol, entities.other}, {}, &coalesced_entity_change::entity));
+    for (const auto& change : changes.entities)
+    {
+        CHECK_EQ(change.logical_detach_components, change.entity == entities.carol ? component_bitset_of<worker_member>() : component_bitset_of<company_member>());
+    }
+}
+
+TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one reassignment updates the worker and both retained collections")
+{
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.other);
+    coalescer.consume(accumulator);
+    accumulator.emplace_unlink<employment, worker, company>(entities.alice, entities.office);
+    const auto changes = coalesce();
+
+    CHECK(changes.entities.empty());
+    REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
+    const auto& employer = changes.relation_one_end_changes.front();
+    CHECK_EQ(employer.owner, entities.alice);
+    CHECK_EQ(employer.rel_member, component_index_of<worker_member>());
+    CHECK_EQ(employer.partner, entities.other);
+
+    const auto& collections = changes.relation_many_end_changes;
+    REQUIRE_EQ(collections.size(), 2);
+    const auto from = std::ranges::find(collections, entities.office, &coalesced_relation_many_end_change::owner);
+    const auto to = std::ranges::find(collections, entities.other, &coalesced_relation_many_end_change::owner);
+    REQUIRE_NE(from, collections.end());
+    REQUIRE_NE(to, collections.end());
+    CHECK_EQ(from->rel_member, component_index_of<company_member>());
+    CHECK_EQ(to->rel_member, component_index_of<company_member>());
+    CHECK(std::ranges::equal(from->removes, std::array{entities.alice}));
+    CHECK(from->inserts.empty());
+    CHECK(std::ranges::equal(to->inserts, std::array{entities.alice}));
+    CHECK(to->removes.empty());
 }
 
 }} // namespace ant::detail

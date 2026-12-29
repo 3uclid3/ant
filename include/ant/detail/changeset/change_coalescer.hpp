@@ -45,18 +45,6 @@ private:
         unordered_map<entity, entity> link_second_to_first;
     };
 
-    struct coalescing_link_relation_one_to_many
-    {
-        unordered_map<entity, vector<entity>> link_first_to_seconds;
-        unordered_map<entity, entity> link_second_to_first;
-    };
-
-    struct coalescing_link_relation_many_to_one
-    {
-        unordered_map<entity, entity> link_first_to_second;
-        unordered_map<entity, vector<entity>> link_second_to_firsts;
-    };
-
     struct coalescing_link_relation_many_to_many
     {
         unordered_map<entity, vector<entity>> link_first_to_seconds;
@@ -64,14 +52,20 @@ private:
         unordered_set<entity_pair, entity_pair_hash> links;
     };
 
+    // For either declaration order, the parent is the one role and the child is the many role.
+    struct coalescing_link_relation_one_many
+    {
+        unordered_map<entity, vector<entity>> children_by_parent;
+        unordered_set<entity> claimed_children;
+    };
+
     struct coalescing_relation
     {
         using link_type = std::variant<
             std::monostate,
             coalescing_link_relation_one_to_one,
-            coalescing_link_relation_one_to_many,
-            coalescing_link_relation_many_to_one,
-            coalescing_link_relation_many_to_many>;
+            coalescing_link_relation_many_to_many,
+            coalescing_link_relation_one_many>;
         using unlink_type = unordered_set<entity_pair, entity_pair_hash>;
 
         template<typename T>
@@ -101,9 +95,12 @@ private:
     auto consume_change(set_change& change) -> void;
     auto consume_change(unset_change& change) -> void;
 
+    auto consume_one_many_link(relation_index index, entity parent, entity child) -> void;
+    auto consume_unlink(relation_index index, entity first, entity second) -> void;
+
     auto coalesce_destroy_entity_relations() -> void;
     auto coalesce_one_to_one_relations() -> void;
-    auto coalesce_one_to_many_relations() -> void;
+    auto coalesce_one_many_relations() -> void;
     auto coalesce_relations() -> void;
     auto coalesce_entities() -> void;
 
