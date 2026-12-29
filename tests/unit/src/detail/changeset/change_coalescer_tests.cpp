@@ -349,6 +349,20 @@ TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: the first one
     check_assignment(changes);
 }
 
+TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: destroying the winner does not revive a rejected one-to-one link")
+{
+    const entity competitor = registry.create();
+    accumulator.emplace_link<assignment, driver, vehicle>(first, second);
+    accumulator.emplace_link<assignment, driver, vehicle>(competitor, second);
+    coalescer.consume(accumulator);
+
+    accumulator.emplace_destroy(first);
+    coalescer.consume(accumulator);
+    const auto changes = coalescer.coalesce();
+
+    CHECK(changes.entities.empty());
+}
+
 TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: a one-to-one link is not replayed in the next round")
 {
     accumulator.emplace_link<assignment, driver, vehicle>(first, second);

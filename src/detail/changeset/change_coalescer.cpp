@@ -114,13 +114,20 @@ auto change_coalescer::consume_change(link_one_to_one_change& change) -> void
         return;
     }
 
-    if (std::ranges::any_of(_link_one_to_one_changes,
-                            [&change](const auto& l) { return l.relation == change.relation && l.first == change.first && l.second == change.second; }))
+    auto& pending = _changing_relations[change.relation->index].links;
+    if (std::holds_alternative<std::monostate>(pending))
+    {
+        pending.emplace<coalescing_link_relation_one_to_one>();
+    }
+
+    auto& links = std::get<coalescing_link_relation_one_to_one>(pending);
+    if (links.link_first_to_second.contains(change.first) || links.link_second_to_first.contains(change.second))
     {
         return;
     }
 
-    _link_one_to_one_changes.push_back(change);
+    links.link_first_to_second.emplace(change.first, change.second);
+    links.link_second_to_first.emplace(change.second, change.first);
 }
 
 auto change_coalescer::consume_change(link_one_to_many_change&) -> void
@@ -142,14 +149,7 @@ auto change_coalescer::consume_change(unlink_one_to_one_change& change) -> void
         return;
     }
 
-    if (std::ranges::any_of(_unlink_one_to_one_changes, [&change](const auto& unlink) {
-            return unlink.relation == change.relation && unlink.first == change.first && unlink.second == change.second;
-        }))
-    {
-        return;
-    }
-
-    _unlink_one_to_one_changes.push_back(change);
+    _changing_relations[change.relation->index].unlinks.emplace(change.first, change.second);
 }
 
 auto change_coalescer::consume_change(unlink_one_to_many_change&) -> void
@@ -257,77 +257,74 @@ auto change_coalescer::coalesce_destroy_entity_relations() -> void
 
 auto change_coalescer::coalesce_one_to_one_relations() -> void
 {
-    for (const auto& change : _unlink_one_to_one_changes)
+    for (const auto& [index, relation] : _changing_relations)
     {
-        if (is_being_destroyed(change.first, change.second))
+        const auto& meta = _schema.relation_meta_of(index);
+        const auto& member_on_first = meta.first;
+        const auto& member_on_second = meta.second;
+
+        for (const auto& [first, second] : relation.unlinks)
+        {
+            if (is_being_destroyed(first, second))
+            {
+                continue;
+            }
+
+            const auto loc = _entity_registry.locate(first);
+            if (loc == entity_location::invalid)
+            {
+                continue;
+            }
+
+            const table& tbl = _catalog.at(loc.table);
+            if (!tbl.components().test(member_on_first.rel_member) || member_on_first.vtable.read(tbl, loc.row).front() != second)
+            {
+                continue;
+            }
+
+            _changing_entities[first].detach_components.set_safe(member_on_first.rel_member);
+            _changing_entities[second].detach_components.set_safe(member_on_second.rel_member);
+        }
+
+        const auto* links = std::get_if<coalescing_link_relation_one_to_one>(&relation.links);
+        if (!links)
         {
             continue;
         }
 
-        std::erase_if(_link_one_to_one_changes, [&change](const auto& link) {
-            return link.relation == change.relation && link.first == change.first && link.second == change.second;
-        });
-
-        const auto loc = _entity_registry.locate(change.first);
-        if (loc == entity_location::invalid)
+        for (const auto& [first, second] : links->link_first_to_second)
         {
-            continue;
-        }
+            if (is_being_destroyed(first, second) || relation.unlinks.contains({first, second}))
+            {
+                continue;
+            }
 
-        const auto& member_on_first = change.relation->first;
-        const auto& member_on_second = change.relation->second;
-        const table& tbl = _catalog.at(loc.table);
-        if (!tbl.components().test(member_on_first.rel_member) || member_on_first.vtable.read(tbl, loc.row).front() != change.second)
-        {
-            continue;
-        }
+            const auto loc_first = _entity_registry.locate(first);
+            const auto loc_second = _entity_registry.locate(second);
 
-        _changing_entities[change.first].detach_components.set_safe(member_on_first.rel_member);
-        _changing_entities[change.second].detach_components.set_safe(member_on_second.rel_member);
+            ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(member_on_first.rel_member));
+            ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(member_on_second.rel_member));
+
+            auto& changing_first = _changing_entities[first];
+            auto& changing_second = _changing_entities[second];
+
+            changing_first.attach_components.set_safe(member_on_first.rel_member);
+            changing_first.attach_component_ctors.emplace_back(member_on_first.vtable.construct(
+                _schema.component_meta_of(member_on_first.rel_member),
+                std::span{&second, 1}));
+
+            changing_second.attach_components.set_safe(member_on_second.rel_member);
+            changing_second.attach_component_ctors.emplace_back(member_on_second.vtable.construct(
+                _schema.component_meta_of(member_on_second.rel_member),
+                std::span{&first, 1}));
+        }
     }
-    _unlink_one_to_one_changes.clear();
-
-    for (auto& change : _link_one_to_one_changes)
-    {
-        if (is_being_destroyed(change.first, change.second))
-        {
-            continue;
-        }
-
-        const auto& member_on_first = change.relation->first;
-        const auto& member_on_second = change.relation->second;
-        const auto loc_first = _entity_registry.locate(change.first);
-        const auto loc_second = _entity_registry.locate(change.second);
-
-        ANT_ASSERT(loc_first == entity_location::invalid || !_catalog.at(loc_first.table).components().test(member_on_first.rel_member));
-        ANT_ASSERT(loc_second == entity_location::invalid || !_catalog.at(loc_second.table).components().test(member_on_second.rel_member));
-
-        auto& changing_first = _changing_entities[change.first];
-        auto& changing_second = _changing_entities[change.second];
-
-        if (changing_first.attach_components.test(member_on_first.rel_member)
-            || changing_second.attach_components.test(member_on_second.rel_member))
-        {
-            continue;
-        }
-
-        changing_first.attach_components.set_safe(member_on_first.rel_member);
-        changing_first.attach_component_ctors.emplace_back(member_on_first.vtable.construct(
-            _schema.component_meta_of(member_on_first.rel_member),
-            std::span{&change.second, 1}));
-
-        changing_second.attach_components.set_safe(member_on_second.rel_member);
-        changing_second.attach_component_ctors.emplace_back(member_on_second.vtable.construct(
-            _schema.component_meta_of(member_on_second.rel_member),
-            std::span{&change.first, 1}));
-    }
-
-    _link_one_to_one_changes.clear();
 }
 
 auto change_coalescer::coalesce_relations() -> void
 {
     coalesce_one_to_one_relations();
+    _changing_relations.clear();
 
     std::erase_if(_changes.relation_many_end_changes, [this](const auto& change) {
         if (!change.inserts.empty())

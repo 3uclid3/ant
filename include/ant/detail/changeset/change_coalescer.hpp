@@ -109,9 +109,6 @@ private:
     unordered_map<entity, coalescing_entity> _changing_entities;
     unordered_map<relation_index, coalescing_relation> _changing_relations;
 
-    vector<link_one_to_one_change> _link_one_to_one_changes;
-    vector<unlink_one_to_one_change> _unlink_one_to_one_changes;
-
     coalesced_changes _changes;
 };
 
