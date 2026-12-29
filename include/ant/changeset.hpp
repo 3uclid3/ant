@@ -14,8 +14,8 @@ template<typename Signature>
 class changeset final
 {
 public:
-    using signature = Signature;
     using signature_traits = changeset_signature_traits<Signature>;
+    using signature = typename signature_traits::signature;
 
     changeset(change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept
         : _accumulator{&accumulator}

@@ -25,10 +25,10 @@ public:
 
     auto emplace_destroy(entity e) -> void;
 
-    template<typename Component, typename... Args>
+    template<detail::component_type Component, typename... Args>
     auto emplace_attach(entity e, Args&&... args) -> void;
 
-    template<typename Component>
+    template<detail::component_type Component>
     auto emplace_detach(entity e) -> void;
 
     template<typename Rel, typename FirstRole, typename SecondRole>
@@ -37,10 +37,10 @@ public:
     template<typename Rel, typename FirstRole, typename SecondRole>
     auto emplace_unlink(entity first, entity second) -> void;
 
-    template<typename Component, typename... Args>
+    template<detail::component_type Component, typename... Args>
     auto emplace_set(Args&&... args) -> void;
 
-    template<typename Component>
+    template<detail::component_type Component>
     auto emplace_unset() -> void;
 
     auto empty() const noexcept -> bool;
@@ -58,7 +58,7 @@ private:
     friend class detail::change_accumulator_consumer;
 };
 
-template<typename Component, typename... Args>
+template<detail::component_type Component, typename... Args>
 auto change_accumulator::emplace_attach(entity e, Args&&... args) -> void
 {
     auto is_attach = [e](const value_type& value) {
@@ -76,7 +76,7 @@ auto change_accumulator::emplace_attach(entity e, Args&&... args) -> void
     }
 }
 
-template<typename Component>
+template<detail::component_type Component>
 auto change_accumulator::emplace_detach(entity e) -> void
 {
     _buffer.emplace_back(detail::detach_change{.entity = e, .meta = &_schema->meta_of<Component>()});
@@ -94,7 +94,7 @@ auto change_accumulator::emplace_unlink(entity first, entity second) -> void
     emplace_relation<detail::unlink_change, Rel, FirstRole, SecondRole>(first, second);
 }
 
-template<typename Component, typename... Args>
+template<detail::component_type Component, typename... Args>
 auto change_accumulator::emplace_set(Args&&... args) -> void
 {
     auto is_set = [](const value_type& value) {
@@ -112,7 +112,7 @@ auto change_accumulator::emplace_set(Args&&... args) -> void
     }
 }
 
-template<typename Component>
+template<detail::component_type Component>
 auto change_accumulator::emplace_unset() -> void
 {
     _buffer.emplace_back(detail::unset_change{.meta = &_schema->meta_of<Component>()});

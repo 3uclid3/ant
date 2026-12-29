@@ -43,6 +43,8 @@ struct query_signature_traits<query_signature<Parameters...>>
     template<typename T>
     static constexpr bool is_excluded = type_list_contains_v<T, excluded>;
 
+    static_assert(detail::is_component_list_v<type_list_concat_t<required, optional, excluded>>,
+                  "query_signature_traits: a relationship cannot be used as a component, use join instead");
     static_assert(std::is_same_v<flattened, type_list_unique_t<flattened>>,
                   "query_signature_traits: duplicate parameter(s) in signature");
     static_assert(detail::has_unique_component_types_v<required, optional>,

@@ -2,6 +2,7 @@
 
 #include <ant/changeset_fwd.hpp>
 #include <ant/detail/type_traits/changeset_signature_traits.hpp>
+#include <ant/detail/type_traits/signature_traits.hpp>
 #include <ant/type_list.hpp>
 
 namespace ant {
@@ -12,6 +13,7 @@ struct changeset_signature_traits;
 template<typename... Parameters>
 struct changeset_signature_traits<changeset_signature<Parameters...>>
 {
+    using signature = changeset_signature<Parameters...>;
     using flatten = type_list_fold_concat_t<detail::changeset_signature_explode_t<Parameters>...>;
 
     using attach = type_list_transform_t<detail::remove_attach, type_list_filter_t<detail::is_attach, flatten>>;
@@ -42,6 +44,8 @@ struct changeset_signature_traits<changeset_signature<Parameters...>>
     template<typename T>
     static constexpr bool can_unset_env = type_list_contains_v<T, unset_env>;
 
+    static_assert(detail::is_component_list_v<type_list_concat_t<attach, detach, set_env, unset_env>>,
+                  "changeset_signature_traits: a relationship cannot be used as a component, use link or unlink instead");
     static_assert(std::is_same_v<flatten, type_list_unique_t<flatten>>, "changeset_signature_traits: duplicate parameter(s) in signature");
 };
 

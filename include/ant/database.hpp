@@ -27,10 +27,10 @@ public:
     auto schema() const noexcept -> const ant::schema&;
     auto inspect() const noexcept -> inspector;
 
-    template<typename Component, typename T>
+    template<detail::component_type Component, typename T>
     auto on_attach(T&& func) -> void;
 
-    template<typename Component, typename T>
+    template<detail::component_type Component, typename T>
     auto on_detach(T&& func) -> void;
 
     template<typename T>
@@ -59,14 +59,14 @@ inline auto database::inspect() const noexcept -> inspector
     return inspector(_store);
 }
 
-template<typename Component, typename T>
+template<detail::component_type Component, typename T>
 auto database::on_attach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
     _lifecycle.on_attach<Component>(basic_binding<entity, Component&>(_store, std::forward<T>(func)));
 }
 
-template<typename Component, typename T>
+template<detail::component_type Component, typename T>
 auto database::on_detach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");

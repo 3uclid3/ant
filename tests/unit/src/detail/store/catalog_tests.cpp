@@ -139,6 +139,29 @@ TEST_CASE_FIXTURE(fixture, "catalog::for_each: no matches when required componen
     CHECK_FALSE(found);
 }
 
+TEST_CASE("catalog::for_each: an empty schema cannot match a required component")
+{
+    const auto types = schema::builder{}.build();
+    catalog tables{types};
+    bool found = false;
+
+    tables.for_each(component_bitset_of<testing::component<0>>(), [&](std::size_t, const table&) { found = true; });
+
+    CHECK_FALSE(found);
+}
+
+TEST_CASE_FIXTURE(fixture, "catalog::for_each: a required component outside the schema range rules out an otherwise matching table")
+{
+    auto required = component_bitset_of<testing::component<0>>();
+    _catalog.ensure_of(required);
+    required.set_safe(_schema.component_range());
+    bool found = false;
+
+    _catalog.for_each(required, [&](std::size_t, const table&) { found = true; });
+
+    CHECK_FALSE(found);
+}
+
 TEST_CASE_FIXTURE(fixture, "catalog::for_each: matches after capacity growth")
 {
     // 9 components -> 2^9 - 1 = 511 tables (> 256 inplace capacity)

@@ -125,4 +125,7 @@ struct is_rel : std::bool_constant<
 template<typename T>
 constexpr bool is_rel_v = is_rel<T>::value;
 
+template<typename T>
+concept component_type = !is_rel_v<std::remove_cvref_t<T>>;
+
 } // namespace ant::detail

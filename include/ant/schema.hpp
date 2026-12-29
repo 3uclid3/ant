@@ -42,10 +42,11 @@ public:
         template<typename T>
         auto define() -> builder&;
 
-        template<typename T>
+        template<detail::component_type T>
         auto define_component(const component_options& options) -> builder&;
 
         template<typename T>
+        requires(detail::is_rel_v<T>)
         auto define_relation(const relation_options& options) -> builder&;
 
         auto build() -> schema;
@@ -122,7 +123,7 @@ auto schema::builder::define() -> builder&
     }
 }
 
-template<typename T>
+template<detail::component_type T>
 auto schema::builder::define_component(const component_options& options) -> builder&
 {
     define_impl(options, detail::make_component_meta<T>());
@@ -130,6 +131,7 @@ auto schema::builder::define_component(const component_options& options) -> buil
 }
 
 template<typename T>
+requires(detail::is_rel_v<T>)
 auto schema::builder::define_relation(const relation_options& options) -> builder&
 {
     define<detail::rel_member<T, typename rel_traits<T>::first::role>>();

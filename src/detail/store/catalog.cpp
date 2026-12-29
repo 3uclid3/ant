@@ -82,16 +82,16 @@ auto catalog::find_seed_component(const component_bitset& required) const noexce
     std::size_t best_count = std::numeric_limits<std::size_t>::max();
 
     required.for_each_set([&](std::size_t index) {
-        const std::size_t count = _component_tables[index].count();
+        const std::size_t count = index < _component_tables.size() ? _component_tables[index].count() : 0;
 
-        if (count > 0 && count < best_count)
+        if (count < best_count)
         {
             best = index;
             best_count = count;
         }
     });
 
-    return best;
+    return best_count == 0 ? npos : best;
 }
 
 // use the seed component's list of tables and filter down to matches

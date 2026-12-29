@@ -2,7 +2,16 @@
 
 #include <type_traits>
 
+#include <ant/detail/type_traits/rel_traits_impl.hpp>
+#include <ant/type_list.hpp>
+
 namespace ant::detail {
+
+template<typename List>
+inline constexpr bool is_component_list_v = false;
+
+template<typename... T>
+inline constexpr bool is_component_list_v<type_list<T...>> = (component_type<T> && ...);
 
 template<typename T>
 struct is_required : std::true_type
