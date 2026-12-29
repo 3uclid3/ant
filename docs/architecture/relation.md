@@ -124,6 +124,15 @@ Destroying an entity removes it from every counterpart during the same flush.
 Counterpart memberships whose final link disappears are detached. Destruction
 must not leave dangling or half-present links.
 
+## Lifecycle visibility
+
+Both directions of a link must agree in every lifecycle callback. During
+reparenting, detach callbacks can traverse the original parent-child link
+in either direction. Attach callbacks can traverse the new link and no
+longer see the old one. When both endpoints are scheduled for destruction,
+each endpoint's detach callbacks can still traverse the link to the other.
+These guarantees apply separately to each [execution round](structural-mutation.md#flush).
+
 ## Query joins
 
 A query signature declares a join with a relationship type, the endpoint role

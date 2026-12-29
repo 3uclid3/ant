@@ -33,8 +33,15 @@ the selected tables. An `entity` value alone does not imply a queryable row.
 
 ## Flush and invalidation
 
-`query` use must finish before `database::flush`; no other work against the
-database may overlap flush.
+Queries acquired before `database::flush` must finish before it begins.
+No independent work against the database may overlap flush.
+
+During flush, lifecycle bindings may supply fresh queries scoped to the
+callback invocation. Detach callbacks query the structure at the start of
+the round. Attach callbacks query the completed structure for that round.
+See [Lifecycle callbacks](structural-mutation.md#lifecycle-callbacks).
+All borrowed rows, ranges, iterators and component references from a
+callback must be released before it returns.
 
 Do not retain `query`, `query_row`, iterators, or component pointers or references
 across flush. Retain the `compiled_query`; after flush, request recompilation
