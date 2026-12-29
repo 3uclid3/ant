@@ -46,7 +46,7 @@ public:
 
 private:
     detail::store _store;
-    detail::lifecycle_registry _lifecycle{_store.schema.range()};
+    detail::lifecycle_registry _lifecycle{_store.schema.component_range()};
 };
 
 inline auto database::schema() const noexcept -> const ant::schema&

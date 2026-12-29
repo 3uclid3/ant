@@ -23,7 +23,7 @@ auto canonicalize(component_bitset& components) -> void
 catalog::catalog(const schema& schema)
     : _schema(&schema)
 {
-    _component_tables.resize(schema.range());
+    _component_tables.resize(schema.component_range());
 }
 
 auto catalog::empty() const noexcept -> bool

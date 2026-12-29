@@ -89,11 +89,6 @@ public:
     [[nodiscard]] auto relation_count() const noexcept -> relation_index;
     [[nodiscard]] auto relation_range() const noexcept -> relation_index; // max relation_index + 1
 
-    // DEPRECATED
-    [[nodiscard]] auto empty() const noexcept -> bool;
-    [[nodiscard]] auto count() const noexcept -> component_index;
-    [[nodiscard]] auto range() const noexcept -> component_index; // max component_index + 1
-
 private:
     schema() noexcept = default;
 

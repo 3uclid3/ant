@@ -12,7 +12,7 @@ table::table(component_bitset components, const schema& schema)
     : _components(std::move(components))
 {
     _columns.reserve(_components.count());
-    _sparse_columns.resize(schema.range(), npos);
+    _sparse_columns.resize(schema.component_range(), npos);
 
     _components.for_each_set([&](std::size_t index) {
         _sparse_columns[index] = _columns.size();

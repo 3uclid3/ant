@@ -7,8 +7,8 @@ namespace ant::detail {
 env_registry::env_registry(const schema& sch)
     : _schema(sch)
 {
-    _sparse.resize(sch.range(), component_npos);
-    _components.resize(sch.range());
+    _sparse.resize(sch.component_range(), component_npos);
+    _components.resize(sch.component_range());
 }
 
 env_registry::~env_registry()

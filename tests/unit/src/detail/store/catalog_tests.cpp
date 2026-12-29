@@ -56,7 +56,8 @@ TEST_CASE_FIXTURE(fixture, "catalog: trailing zero bits do not change table iden
 {
     const auto components = component_bitset_of<testing::component<0>>();
     auto padded = components;
-    padded.resize(components.size() + 1);
+    const auto extra = GENERATE(component_bitset::size_type{1}, component_bitset::bits_per_block * 3, component_bitset::inplace_capacity + component_bitset::bits_per_block);
+    padded.resize(components.size() + extra);
 
     const auto index = _catalog.ensure_of(padded);
     REQUIRE_NE(index, catalog::npos);

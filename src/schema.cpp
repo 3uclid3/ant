@@ -146,19 +146,4 @@ auto schema::relation_range() const noexcept -> relation_index
     return _relation_dense.empty() ? 0 : _relation_dense.back().index + 1;
 }
 
-auto schema::empty() const noexcept -> bool
-{
-    return component_empty();
-}
-
-auto schema::count() const noexcept -> component_index
-{
-    return component_count();
-}
-
-auto schema::range() const noexcept -> component_index
-{
-    return component_range();
-}
-
 } // namespace ant
