@@ -390,6 +390,25 @@ TEST_CASE_FIXTURE(competing_fixture, "change_coalescer::coalesce: the first one-
     check_assignment(*this, changes);
 }
 
+TEST_CASE_FIXTURE(competing_fixture, "change_coalescer::coalesce: unlinking the winner does not revive a competing vehicle")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.second);
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.competitor);
+    coalescer.consume(accumulator);
+
+    accumulator.emplace_unlink<assignment, vehicle, driver>(entities.second, entities.first);
+    CHECK(coalesce().empty());
+}
+
+TEST_CASE_FIXTURE(competing_fixture, "change_coalescer::coalesce: unlinking the winner does not release its vehicle to a later driver")
+{
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.second);
+    accumulator.emplace_unlink<assignment, driver, vehicle>(entities.first, entities.second);
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.competitor, entities.second);
+
+    CHECK(coalesce().empty());
+}
+
 TEST_CASE_FIXTURE(competing_fixture, "change_coalescer::coalesce: destroying the winner does not revive a rejected one-to-one link")
 {
     accumulator.emplace_link<assignment, driver, vehicle>(entities.first, entities.second);
@@ -481,6 +500,23 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink override
     CHECK(coalescer.coalesce().empty());
 }
 
+TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlinking the winner detaches a repeated stored pair without reassignment")
+{
+    accumulator.emplace_unlink<assignment, driver, vehicle>(entities.a, entities.b);
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.a, entities.b);
+    accumulator.emplace_link<assignment, driver, vehicle>(entities.a, entities.second);
+    const auto changes = coalesce();
+
+    REQUIRE_EQ(changes.entities.size(), 2);
+    CHECK(changes.relation_one_end_changes.empty());
+    CHECK(std::ranges::is_permutation(changes.entities, std::array{entities.a, entities.b}, {}, &coalesced_entity_change::entity));
+    for (const auto& change : changes.entities)
+    {
+        CHECK(change.logical_attach_components.none());
+        CHECK_EQ(change.logical_detach_components, change.entity == entities.a ? component_bitset_of<driver_member>() : component_bitset_of<vehicle_member>());
+    }
+}
+
 TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: unlink ignores a mismatched one-to-one partner")
 {
     accumulator.emplace_unlink<assignment, driver, vehicle>(entities.a, entities.second);
@@ -555,6 +591,22 @@ TEST_CASE("change_coalescer::coalesce: a fresh one-to-many child is claimed once
     const auto on_parent = construct_member<parent_member>(ctx.storage.schema, changes, ctx.entities.p);
     CHECK(std::ranges::equal(on_parent.related, std::array{ctx.entities.c}));
     CHECK_EQ(construct_member<child_member>(ctx.storage.schema, changes, ctx.entities.c).related, ctx.entities.p);
+}
+
+TEST_CASE("change_coalescer::coalesce: unlinking the winner does not revive a competing parent")
+{
+    parenthood_fixture<R"(
+        entity p
+        entity other
+        entity c
+    )">
+        ctx;
+
+    ctx.accumulator.emplace_link<parenthood, parent, child>(ctx.entities.p, ctx.entities.c);
+    ctx.accumulator.emplace_link<parenthood, parent, child>(ctx.entities.other, ctx.entities.c);
+    ctx.accumulator.emplace_unlink<parenthood, parent, child>(ctx.entities.p, ctx.entities.c);
+
+    CHECK(ctx.coalesce().empty());
 }
 
 TEST_CASE("change_coalescer::coalesce: destroying the only fresh one-to-many child cancels both attachments")
@@ -961,6 +1013,15 @@ TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: many-to
     CHECK_EQ(construct_member<worker_member>(storage.schema, changes, entities.alice).related, entities.office);
     const auto workers = construct_member<company_member>(storage.schema, changes, entities.office);
     CHECK(std::ranges::equal(workers.related, std::array{entities.alice}));
+}
+
+TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: unlinking the winner does not revive a competing company")
+{
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.office);
+    accumulator.emplace_link<employment, worker, company>(entities.alice, entities.other);
+    accumulator.emplace_unlink<employment, company, worker>(entities.office, entities.alice);
+
+    CHECK(coalesce().empty());
 }
 
 TEST_CASE_FIXTURE(fresh_employment_fixture, "change_coalescer::coalesce: many-to-one unlink suppresses only the matching pending pair")
