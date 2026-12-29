@@ -52,10 +52,8 @@ private:
     template<template<cardinality, cardinality> class Change, typename Rel, typename FirstRole, typename SecondRole>
     auto emplace_relation(entity first, entity second) -> void;
 
-    using value_type = detail::change;
-
     const ant::schema* _schema;
-    detail::vector<value_type> _buffer;
+    detail::vector<detail::change> _buffer;
 
     friend class detail::change_accumulator_consumer;
 };
@@ -63,19 +61,7 @@ private:
 template<detail::component_type Component, typename... Args>
 auto change_accumulator::emplace_attach(entity e, Args&&... args) -> void
 {
-    auto is_attach = [e](const value_type& value) {
-        const auto* c = std::get_if<detail::attach_change>(&value);
-        return c != nullptr && c->entity == e && c->ctor.meta->index == component_index_of<Component>();
-    };
-
-    if (auto it = std::ranges::find_if(_buffer, is_attach); it != _buffer.end())
-    {
-        std::get<detail::attach_change>(*it).ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...);
-    }
-    else
-    {
-        _buffer.emplace_back(detail::attach_change{.entity = e, .ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
-    }
+    _buffer.emplace_back(detail::attach_change{.entity = e, .ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
 }
 
 template<detail::component_type Component>
@@ -99,19 +85,7 @@ auto change_accumulator::emplace_unlink(entity first, entity second) -> void
 template<detail::component_type Component, typename... Args>
 auto change_accumulator::emplace_set(Args&&... args) -> void
 {
-    auto is_set = [](const value_type& value) {
-        const auto* c = std::get_if<detail::set_change>(&value);
-        return c != nullptr && c->ctor.meta->index == component_index_of<Component>();
-    };
-
-    if (auto it = std::ranges::find_if(_buffer, is_set); it != _buffer.end())
-    {
-        std::get<detail::set_change>(*it).ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...);
-    }
-    else
-    {
-        _buffer.emplace_back(detail::set_change{.ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
-    }
+    _buffer.emplace_back(detail::set_change{.ctor = detail::make_component_construct<Component>(_schema->meta_of<Component>(), std::forward<Args>(args)...)});
 }
 
 template<detail::component_type Component>
