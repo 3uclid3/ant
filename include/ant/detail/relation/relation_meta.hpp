@@ -8,7 +8,10 @@
 namespace ant::detail {
 
 template<typename T>
-[[nodiscard]] auto make_relation_meta() noexcept -> relation_meta
+[[nodiscard]] auto make_relation_meta() noexcept -> relation_meta;
+
+template<typename T>
+auto make_relation_meta() noexcept -> relation_meta
 {
     using first = typename rel_traits<T>::first;
     using second = typename rel_traits<T>::second;

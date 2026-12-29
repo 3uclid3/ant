@@ -23,6 +23,9 @@ struct relation_end_vtable
 };
 
 template<typename Rel, typename Role>
+auto relation_end_vtable_of() -> relation_end_vtable;
+
+template<typename Rel, typename Role>
 auto relation_end_vtable_of() -> relation_end_vtable
 {
     using traits = rel_traits<Rel>;

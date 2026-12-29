@@ -74,6 +74,8 @@ struct rel_bases
     std::size_t count = 0;
 };
 
+consteval auto find_rel_bases(std::meta::info type) -> rel_bases;
+
 consteval auto find_rel_bases(std::meta::info type) -> rel_bases
 {
     if (std::meta::has_template_arguments(type) && std::meta::template_of(type) == ^^rel)
