@@ -6,7 +6,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant/schema.hpp>
 
 #include "testing/scene_store.hpp"
 
@@ -19,7 +19,7 @@ using testing::scene_text;
 
 struct fixture
 {
-    schema types{testing::make_schema<component<1>, component<0>>()};
+    schema types{schema::builder().define<component<1>>().define<component<0>>().build()};
     entity_registry registry;
     catalog tables{types};
 };

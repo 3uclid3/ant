@@ -4,7 +4,7 @@
 #include <algorithm>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 #include <ant/component/component_bitset.hpp>
 
 namespace ant::detail { namespace {
@@ -32,7 +32,7 @@ struct fixture
         }
     }
 
-    schema _schema{testing::make_indexed_schema<16>()};
+    schema _schema{testing::scene<"component 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15">::make_schema()};
     catalog _catalog{_schema};
 };
 

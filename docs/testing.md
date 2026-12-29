@@ -115,11 +115,11 @@ Warnings are treated as errors; test changes must not introduce compiler warning
 
 ## Test helpers
 
-The `ant::testing` library provides reusable components, schema factories, and a
+The `ant::testing` library provides reusable components, scenes, and a
 system fixture through the `<ant.testing/...>` headers. Its source lives under
 [testing/](../testing/).
 
-### Indexed components and schema factories
+### Indexed components
 
 [`testing::component<Index>`](../testing/include/ant.testing/component.hpp)
 provides distinct component types without having to declare a separate struct
@@ -127,26 +127,21 @@ for each one. Each has a static `index` and a mutable `std::size_t value` that
 defaults to that index. For example, `component<0>` and `component<1>` are
 different types, and `component<1>{42}` has a value of `42`.
 
-The factories in
-[`<ant.testing/schema.hpp>`](../testing/include/ant.testing/schema.hpp) simplify
-schema setup:
-
-- `testing::make_schema<T...>()` builds a schema from the supplied types.
-- `testing::make_indexed_schema<N>()` builds a schema containing
-  `component<0>` through `component<N - 1>`.
-
-Together, these helpers make it easy to express different component combinations
-in a test without introducing application-specific types:
-
-```cpp
-auto schema = ant::testing::make_indexed_schema<2>();
-```
-
 ### Scenes
 
 [`testing::scene<Text>`](../testing/include/ant.testing/scene.hpp)
 describes initial test data at compile time. The description owns no storage.
 A fixture chooses a backend and owns the resources used by the test.
+
+When a test needs only a schema, declare the component indices and call
+`make_schema()` without creating any entities.
+
+```cpp
+auto schema = ant::testing::scene<"component 0 1">::make_schema();
+```
+
+For a scene with entities and relationships, the schema also includes the
+types used by those declarations.
 
 ```cpp
 using family = testing::scene<R"(

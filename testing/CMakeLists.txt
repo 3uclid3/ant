@@ -23,7 +23,6 @@ target_sources(ant_testing
       include/ant.testing/scene.hpp
       include/ant.testing/scene_error.hpp
       include/ant.testing/scene_text.hpp
-      include/ant.testing/schema.hpp
       include/ant.testing/system.hpp
   PRIVATE
     src/component.cpp

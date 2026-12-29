@@ -3,15 +3,23 @@
 
 #include <algorithm>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
 #include <ant/detail/store/entity_traits.hpp>
 #include <ant/entity.hpp>
 #include <ant/schema.hpp>
 
 namespace ant::detail { namespace {
+
+template<std::size_t... Ids>
+auto make_table_schema(std::index_sequence<Ids...>) -> schema
+{
+    schema::builder builder;
+    (builder.define<testing::component<Ids>>(), ...);
+    return builder.build();
+}
 
 template<std::size_t... Ids>
 constexpr auto make_table(const schema& schema, std::index_sequence<Ids...>) -> table
@@ -70,7 +78,7 @@ struct fixture
         for_each_components(table, e, std::forward<F>(f), std::make_index_sequence<8>{});
     }
 
-    schema _schema{testing::make_indexed_schema<16>()};
+    schema _schema{make_table_schema(std::make_index_sequence<16>{})};
     table _table{make_table<8>(_schema)};
 };
 
@@ -84,7 +92,7 @@ TEST_CASE_TEMPLATE("table::ctor(components): creates a table with given componen
 {
     constexpr std::size_t size = T::value;
 
-    schema schema{testing::make_indexed_schema<size>()};
+    schema schema{make_table_schema(std::make_index_sequence<size>{})};
     table table{make_table<size>(schema)};
 
     CHECK_EQ(table.components().count(), size);
