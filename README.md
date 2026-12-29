@@ -102,6 +102,7 @@ Normative architecture documentation:
 ## Testing
 
 See [Testing ant](docs/testing.md) for test organization, commands, and conventions.
+[Test scenes](docs/testing.md#scenes) generate a schema from component, entity, and relationship declarations and populate a test backend.
 
 ## License
 

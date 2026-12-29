@@ -15,8 +15,20 @@ target_sources(ant_testing
       include
     FILES
       include/ant.testing/component.hpp
+      include/ant.testing/doctest.hpp
+      include/ant.testing/detail/scene/description.hpp
+      include/ant.testing/detail/scene/parser.hpp
+      include/ant.testing/detail/scene/plan.hpp
+      include/ant.testing/detail/scene/relation.hpp
+      include/ant.testing/scene.hpp
+      include/ant.testing/scene_error.hpp
+      include/ant.testing/scene_text.hpp
       include/ant.testing/schema.hpp
       include/ant.testing/system.hpp
   PRIVATE
     src/component.cpp
 )
+
+if(ANT_BUILD_TESTS)
+  add_subdirectory(tests)
+endif()

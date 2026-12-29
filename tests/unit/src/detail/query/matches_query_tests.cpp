@@ -2,177 +2,194 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
-#include <ant.testing/schema.hpp>
+#include <ant.testing/scene.hpp>
 
 #include "../store/entity_creator.hpp"
+#include "testing/scene_storage.hpp"
 
 namespace ant::detail { namespace {
 
-struct parent;
-struct child;
-struct one_to_many : rel<one<parent>, many<child>>
-{};
-struct one_to_one : rel<one<parent>, one<child>>
-{};
-struct many_to_many : rel<many<parent>, many<child>>
-{};
-struct many_to_one : rel<many<parent>, one<child>>
-{};
+using testing::component;
 
-template<std::size_t I>
-using component = testing::component<I>;
+constexpr testing::scene_text relations{R"(
+    relation one_to_one one:parent one:child
+    relation one_to_many one:parent many:child
+    relation many_to_one many:parent one:child
+    relation many_to_many many:parent many:child
+)"};
 
-struct fixture
+using definitions = testing::scene<relations>;
+using parent = definitions::role<"parent">;
+using child = definitions::role<"child">;
+using one_to_one = definitions::relation<"one_to_one">;
+using one_to_many = definitions::relation<"one_to_many">;
+using many_to_one = definitions::relation<"many_to_one">;
+using many_to_many = definitions::relation<"many_to_many">;
+
+template<testing::scene_text Text>
+using query_scene = testing::scene<relations + Text>;
+
+TEST_CASE("matches_query: accepts a selected row without joins")
 {
-    schema _schema{testing::make_schema<component<0>, component<1>, component<2>, component<3>, one_to_many, one_to_one, many_to_many, many_to_one>()};
-    entity_registry _registry;
-    catalog _catalog{_schema};
-    entity_creator _creator{_schema, _registry, _catalog};
-};
-
-TEST_CASE_FIXTURE(fixture, "matches_query: accepts a selected row without joins")
-{
-    const auto e = _creator.create_entity<0>();
+    scene_storage<testing::scene<"entity selected 0">> storage;
 
     query_layout<query_signature<component<0>>> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    REQUIRE_EQ(layout.view().tables()[0]->entity_at(0), e);
+    REQUIRE_EQ(layout.view().tables()[0]->entity_at(0), storage.entities.selected);
     CHECK(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: searches past a child whose nested join fails")
+TEST_CASE("matches_query: searches past a child whose nested join fails")
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, join<many_to_many, parent, component<2>>>>;
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing 1
+        entity matching 1
+        entity nested_failing 3
+        entity nested_matching 2
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
-    const auto failing = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
-    const auto matching = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
-    const auto nested_failing = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
-    const auto nested_matching = _creator.create_entity<2>(rel_member<many_to_many, parent>{});
-
-    _creator.link<one_to_many, parent, child>(root, failing);
-    _creator.link<one_to_many, parent, child>(root, matching);
-    _creator.link<many_to_many, parent, child>(nested_failing, failing);
-    _creator.link<many_to_many, parent, child>(nested_matching, matching);
+        link one_to_many root failing
+        link one_to_many root matching
+        link many_to_many nested_failing failing
+        link many_to_many nested_matching matching
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    const query_cursor cursor{layout.view().tables(), 0, 0};
+    const query_cursor cursor{layout.view().tables(), storage.entities.root};
     CHECK(matches_query(cursor, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: rejects a child failing its nested join")
+TEST_CASE("matches_query: rejects a child failing its nested join")
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, join<many_to_many, parent, component<2>>>>;
+    using scene = query_scene<R"(
+        component 2
+        entity root 0
+        entity related 1
+        entity nested 3
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
-    const auto related = _creator.create_entity<1>(rel_member<one_to_many, child>{}, rel_member<many_to_many, child>{});
-    const auto nested = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
-
-    _creator.link<one_to_many, parent, child>(root, related);
-    _creator.link<many_to_many, parent, child>(nested, related);
+        link one_to_many root related
+        link many_to_many nested related
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: requires every sibling join to match")
+TEST_CASE("matches_query: requires every sibling join to match")
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>>, join<many_to_many, parent, component<2>>>;
+    using scene = query_scene<R"(
+        entity root 0
+        entity child_entity 1
+        entity failing_parent 3
+        entity matching_parent 2
+        entity unrelated
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{}, rel_member<many_to_many, child>{});
-    const auto child_entity = _creator.create_entity<1>(rel_member<one_to_many, child>{});
-    const auto failing_parent = _creator.create_entity<3>(rel_member<many_to_many, parent>{});
-    const auto matching_parent = _creator.create_entity<2>(rel_member<many_to_many, parent>{});
-
-    _creator.link<one_to_many, parent, child>(root, child_entity);
-    _creator.link<many_to_many, parent, child>(failing_parent, root);
+        link one_to_many root child_entity
+        link many_to_many failing_parent root
+        link many_to_many matching_parent unrelated
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    const query_cursor cursor{layout.view().tables(), 0, 0};
+    const query_cursor cursor{layout.view().tables(), storage.entities.root};
     CHECK_FALSE(matches_query(cursor, layout.view()));
 
-    _creator.link<many_to_many, parent, child>(matching_parent, root);
+    // Both memberships already exist, so the cursor and layout remain valid.
+    entity_creator creator{storage.types, storage.registry, storage.tables};
+    creator.link<many_to_many, parent, child>(storage.entities.matching_parent, storage.entities.root);
     CHECK(matches_query(cursor, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: rejects a related entity with an excluded component")
+TEST_CASE("matches_query: rejects a related entity with an excluded component")
 {
     using signature = query_signature<component<0>, join<one_to_many, child, component<1>, exclude<component<3>>>>;
-
-    const auto root = _creator.create_entity<0>(rel_member<one_to_many, parent>{});
-    const auto excluded_child = _creator.create_entity<1, 3>(rel_member<one_to_many, child>{});
-
-    _creator.link<one_to_many, parent, child>(root, excluded_child);
+    using scene = query_scene<R"(
+        entity root 0
+        entity excluded_child 1 3
+        link one_to_many root excluded_child
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: one-to-one join requires the linked entity to match")
+TEST_CASE("matches_query: one-to-one join requires the linked entity to match")
 {
     using signature = query_signature<component<0>, join<one_to_one, child, component<1>>>;
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing_root 0
+        entity matching 1
+        entity failing 2
 
-    const auto root = _creator.create_entity<0>(rel_member<one_to_one, parent>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<one_to_one, parent>{});
-    const auto matching = _creator.create_entity<1>(rel_member<one_to_one, child>{});
-    const auto failing = _creator.create_entity<2>(rel_member<one_to_one, child>{});
-
-    _creator.link<one_to_one, parent, child>(root, matching);
-    _creator.link<one_to_one, parent, child>(failing_root, failing);
+        link one_to_one root matching
+        link one_to_one failing_root failing
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), 0, 1}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: many-to-one join requires the linked child to match")
+TEST_CASE("matches_query: many-to-one join requires the linked child to match")
 {
     using signature = query_signature<component<0>, join<many_to_one, child, component<1>>>;
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing_root 0
+        entity matching 1
+        entity failing 2
 
-    const auto root = _creator.create_entity<0>(rel_member<many_to_one, parent>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_one, parent>{});
-    const auto matching = _creator.create_entity<1>(rel_member<many_to_one, child>{});
-    const auto failing = _creator.create_entity<2>(rel_member<many_to_one, child>{});
-
-    _creator.link<many_to_one, parent, child>(root, matching);
-    _creator.link<many_to_one, parent, child>(failing_root, failing);
+        link many_to_one root matching
+        link many_to_one failing_root failing
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), 0, 1}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
 }
 
-TEST_CASE_FIXTURE(fixture, "matches_query: many-to-many join requires at least one matching related entity")
+TEST_CASE("matches_query: many-to-many join requires at least one matching related entity")
 {
     using signature = query_signature<component<0>, join<many_to_many, child, component<1>>>;
+    using scene = query_scene<R"(
+        entity root 0
+        entity failing_root 0
+        entity matching 1
+        entity failing 2
 
-    const auto root = _creator.create_entity<0>(rel_member<many_to_many, parent>{});
-    const auto failing_root = _creator.create_entity<0>(rel_member<many_to_many, parent>{});
-    const auto matching = _creator.create_entity<1>(rel_member<many_to_many, child>{});
-    const auto failing = _creator.create_entity<2>(rel_member<many_to_many, child>{});
-
-    _creator.link<many_to_many, parent, child>(root, failing);
-    _creator.link<many_to_many, parent, child>(root, matching);
-    _creator.link<many_to_many, parent, child>(failing_root, failing);
+        link many_to_many root failing
+        link many_to_many root matching
+        link many_to_many failing_root failing
+    )">;
+    scene_storage<scene> storage;
 
     query_layout<signature> layout;
-    layout.build(_catalog);
+    layout.build(storage.tables);
 
-    CHECK(matches_query(query_cursor{layout.view().tables(), 0, 0}, layout.view()));
-    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), 0, 1}, layout.view()));
+    CHECK(matches_query(query_cursor{layout.view().tables(), storage.entities.root}, layout.view()));
+    CHECK_FALSE(matches_query(query_cursor{layout.view().tables(), storage.entities.failing_root}, layout.view()));
 }
 
 }} // namespace ant::detail
