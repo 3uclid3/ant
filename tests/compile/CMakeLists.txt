@@ -26,6 +26,25 @@ ant_compile_fail_test(rel_as_component_unset_env relation)
 ant_compile_test(function_traits detail/type_traits)
 
 # database
+# Linking ant::ant would expose the entire source include tree and hide missing headers.
+get_target_property(core_headers ant HEADER_SET)
+get_target_property(core_base ant HEADER_DIRS)
+set(core_include "${CMAKE_CURRENT_BINARY_DIR}/core-include")
+file(REMOVE_RECURSE "${core_include}")
+foreach(header IN LISTS core_headers)
+  file(RELATIVE_PATH relative "${core_base}" "${header}")
+  configure_file("${header}" "${core_include}/${relative}" COPYONLY)
+endforeach()
+
+set(probe ant_compile.database_header_set)
+add_library(${probe} OBJECT EXCLUDE_FROM_ALL src/database/database_header_set.cpp)
+target_link_libraries(${probe} PRIVATE ant_warnings)
+target_include_directories(${probe} PRIVATE "${core_include}")
+target_compile_features(${probe} PRIVATE $<TARGET_PROPERTY:ant,INTERFACE_COMPILE_FEATURES>)
+target_compile_options(${probe} PRIVATE $<TARGET_PROPERTY:ant,INTERFACE_COMPILE_OPTIONS>)
+add_test(NAME database_header_set COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target ${probe})
+set_tests_properties(database_header_set PROPERTIES LABELS compile)
+
 ant_compile_fail_test(database_changeset_requires_signature database)
 ant_compile_fail_test(database_env_requires_signature database)
 ant_compile_fail_test(database_query_requires_signature database)
