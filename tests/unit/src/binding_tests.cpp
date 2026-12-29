@@ -8,6 +8,8 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
+#include <ant/detail/relation/rel_member.hpp>
+#include <ant/relation/relation_bitset.hpp>
 
 #include "testing/scene_backend.hpp"
 #include "testing/scene_store.hpp"
@@ -21,6 +23,17 @@ struct binding_fixture : detail::scene_store<testing::scene<Text>>
 };
 
 using env_fixture = binding_fixture<"component 0 1">;
+
+using relationships = testing::scene<R"(
+    relation parenthood one:parent many:child
+    relation employment many:worker one:company
+)">;
+using parenthood = relationships::relation<"parenthood">;
+using employment = relationships::relation<"employment">;
+using child = parenthood::second_role;
+using company = employment::second_role;
+using children_membership = detail::rel_member<parenthood, parenthood::first_role>;
+using company_membership = detail::rel_member<employment, employment::first_role>;
 
 TEST_CASE("binding_descriptor::ctor: default is invalid")
 {
@@ -60,6 +73,40 @@ TEST_CASE("binding_descriptor::describe: changeset with detach")
 
     CHECK_FALSE(bd.changeset.create);
     CHECK_FALSE(bd.changeset.destroy);
+}
+
+TEST_CASE("binding_descriptor::describe: link alone is a valid changeset capability")
+{
+    const auto bd = binding_descriptor::describe<decltype([](changeset_of<link<parenthood>>) {})>();
+
+    CHECK(bd.is_valid());
+    CHECK(bd.changeset.is_valid());
+    CHECK_EQ(bd.changeset.links, relation_bitset_of<parenthood>());
+    CHECK(bd.changeset.unlinks.none());
+    CHECK(bd.changeset.attaches.none());
+    CHECK(bd.changeset.detaches.none());
+}
+
+TEST_CASE("binding_descriptor::describe: unlink alone is a valid changeset capability")
+{
+    const auto bd = binding_descriptor::describe<decltype([](changeset_of<unlink<parenthood>>) {})>();
+
+    CHECK(bd.is_valid());
+    CHECK(bd.changeset.is_valid());
+    CHECK_EQ(bd.changeset.unlinks, relation_bitset_of<parenthood>());
+    CHECK(bd.changeset.links.none());
+    CHECK(bd.changeset.attaches.none());
+    CHECK(bd.changeset.detaches.none());
+}
+
+TEST_CASE("binding_descriptor::describe: link and unlink track distinct relationship types alongside component changes")
+{
+    using changes = changeset_of<link<parenthood>, unlink<employment>, attach<testing::component<0>>>;
+    const auto bd = binding_descriptor::describe<decltype([](changes) {})>();
+
+    CHECK_EQ(bd.changeset.attaches, component_bitset_of<testing::component<0>>());
+    CHECK_EQ(bd.changeset.links, relation_bitset_of<parenthood>());
+    CHECK_EQ(bd.changeset.unlinks, relation_bitset_of<employment>());
 }
 
 TEST_CASE("binding_descriptor::describe: changeset with set_env")
@@ -198,6 +245,47 @@ TEST_CASE("binding_descriptor::describe: query with read, write and excluded com
     CHECK_EQ(bd.queries.reads, component_bitset_of<testing::component<0>>());
     CHECK_EQ(bd.queries.writes, component_bitset_of<testing::component<1>>());
     CHECK_EQ(bd.queries.excludes, component_bitset_of<testing::component<2>>());
+}
+
+TEST_CASE("binding_descriptor::describe: a join alone is a valid query")
+{
+    using families = query_of<join<parenthood, child>>;
+    const auto bd = binding_descriptor::describe<decltype([](families) {})>();
+
+    CHECK(bd.is_valid());
+    CHECK(bd.queries.is_valid());
+    CHECK_EQ(bd.queries.reads, component_bitset_of<children_membership>());
+    CHECK(bd.queries.writes.none());
+}
+
+TEST_CASE("binding_descriptor::describe: joined required and optional components preserve their access modes")
+{
+    using families = query_of<join<parenthood, child, const testing::component<0>, testing::component<1>, const testing::component<2>*, testing::component<3>*>>;
+    const auto bd = binding_descriptor::describe<decltype([](families) {})>();
+
+    CHECK_EQ(bd.queries.reads, component_bitset_of<children_membership, testing::component<0>, testing::component<2>>());
+    CHECK_EQ(bd.queries.writes, component_bitset_of<testing::component<1>, testing::component<3>>());
+}
+
+TEST_CASE("binding_descriptor::describe: nested joins aggregate access and exclusions with the root query")
+{
+    using employer = join<employment, company, const testing::component<4>, testing::component<5>, exclude<testing::component<6>>>;
+    using families = query_of<const testing::component<0>, exclude<testing::component<1>>, join<parenthood, child, testing::component<2>, exclude<testing::component<3>>, employer>>;
+    const auto bd = binding_descriptor::describe<decltype([](families) {})>();
+
+    CHECK_EQ(bd.queries.reads, component_bitset_of<children_membership, company_membership, testing::component<0>, testing::component<4>>());
+    CHECK_EQ(bd.queries.writes, component_bitset_of<testing::component<2>, testing::component<5>>());
+    CHECK_EQ(bd.queries.excludes, component_bitset_of<testing::component<1>, testing::component<3>, testing::component<6>>());
+}
+
+TEST_CASE("binding_descriptor::describe: sibling joins contribute access alongside a second query")
+{
+    using people = query_of<join<parenthood, child, const testing::component<0>>, join<employment, company, testing::component<1>>>;
+    using other = query_of<testing::component<2>>;
+    const auto bd = binding_descriptor::describe<decltype([](people, other) {})>();
+
+    CHECK_EQ(bd.queries.reads, component_bitset_of<children_membership, company_membership, testing::component<0>>());
+    CHECK_EQ(bd.queries.writes, component_bitset_of<testing::component<1>, testing::component<2>>());
 }
 
 TEST_CASE("binding_descriptor::describe: aggregates multiple queries")
