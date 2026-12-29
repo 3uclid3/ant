@@ -13,6 +13,7 @@
 #include <ant/detail/relation/rel_member.hpp>
 
 #include "coalescer_fixture.hpp"
+#include "testing/expect_assert.hpp"
 
 namespace ant::detail { namespace {
 
@@ -174,6 +175,20 @@ auto construct_member(const schema& types, coalesced_changes& changes, entity e)
     ctor.fn(&member);
     return member;
 }
+
+#if ANT_ASSERT_ENABLED
+TEST_CASE("change_coalescer::consume: rejects an accumulator from another schema before clearing it")
+{
+    using scene = testing::scene<"component 0">;
+    coalescer_fixture<scene> ctx;
+    const auto other = scene::make_schema();
+    change_accumulator foreign{other};
+    foreign.emplace_set<testing::component<0>>(42);
+    testing::expect_assert([&] { ctx.coalescer.consume(foreign); }, "accumulator belongs to another database");
+    CHECK_EQ(foreign.size(), 1);
+    CHECK(ctx.coalescer.coalesce().empty());
+}
+#endif
 
 TEST_CASE("change_coalescer::coalesce: destroy entities")
 {

@@ -89,6 +89,7 @@ auto database::execute(T&& func) -> typename detail::function_traits<T>::return_
 template<typename T>
 auto database::execute(T&& func, change_accumulator& accumulator) -> detail::function_traits<T>::return_type
 {
+    ANT_ASSERT(&accumulator.schema() == &schema(), "accumulator belongs to another database");
     detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
     return arguments.invoke(_store, std::forward<T>(func), accumulator);
 }

@@ -2,9 +2,14 @@
 
 namespace ant {
 
-change_accumulator::change_accumulator(const schema& schema)
+change_accumulator::change_accumulator(const ant::schema& schema)
     : _schema{&schema}
 {
+}
+
+auto change_accumulator::schema() const noexcept -> const ant::schema&
+{
+    return *_schema;
 }
 
 auto change_accumulator::emplace_destroy(entity e) -> void

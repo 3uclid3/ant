@@ -23,6 +23,11 @@ using attach_fixture = fixture<R"(
 
 using env_fixture = fixture<"component 0 1">;
 
+TEST_CASE_FIXTURE(env_fixture, "change_accumulator::schema: returns the original schema by reference")
+{
+    CHECK_EQ(&_accumulator.schema(), &storage.schema);
+}
+
 TEST_CASE_FIXTURE(fixture<"entity target">, "change_accumulator::emplace_destroy: emplace destroy change")
 {
     _accumulator.emplace_destroy(entities.target);

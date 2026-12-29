@@ -5,6 +5,7 @@
 #include <ant/change_accumulator.hpp>
 #include <ant/changeset.hpp>
 #include <ant/component.hpp>
+#include <ant/detail/core/assert.hpp>
 #include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/query/query_layout.hpp>
 #include <ant/detail/store/store.hpp>
@@ -309,6 +310,7 @@ auto basic_binding<Supplied...>::is_ready() const noexcept -> bool
 template<typename... Supplied>
 auto basic_binding<Supplied...>::invoke(change_accumulator& accumulator, Supplied... supplied) -> void
 {
+    ANT_ASSERT(&accumulator.schema() == &_store->schema, "accumulator belongs to another database");
     _fn(*_store, accumulator, std::forward<Supplied>(supplied)...);
 }
 

@@ -15,13 +15,15 @@ class change_accumulator_consumer;
 class change_accumulator
 {
 public:
-    explicit change_accumulator(const schema& schema);
+    explicit change_accumulator(const ant::schema& schema);
 
     change_accumulator(const change_accumulator&) = delete;
     change_accumulator& operator=(const change_accumulator&) = delete;
 
     change_accumulator(change_accumulator&&) = default;
     change_accumulator& operator=(change_accumulator&& other) = default;
+
+    [[nodiscard]] auto schema() const noexcept -> const ant::schema&;
 
     auto emplace_destroy(entity e) -> void;
 
@@ -52,7 +54,7 @@ private:
 
     using value_type = detail::change;
 
-    const schema* _schema;
+    const ant::schema* _schema;
     detail::vector<value_type> _buffer;
 
     friend class detail::change_accumulator_consumer;

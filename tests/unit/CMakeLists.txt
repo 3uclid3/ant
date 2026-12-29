@@ -1,4 +1,5 @@
 ant_add_unit_tests(ant_unit
+  src/testing/expect_assert.hpp
   src/testing/scene_backend.cpp
   src/testing/scene_backend.hpp
   src/testing/scene_store.hpp

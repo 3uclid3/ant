@@ -129,9 +129,13 @@ auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& f
     return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
         auto& parameter = std::get<I>(_tuple);
         if constexpr (std::tuple_element_t<I, arguments>::require_accumulator)
+        {
             return parameter.get(store, accumulator);
+        }
         else
+        {
             return parameter.get(store);
+        }
     }()...);
 }
 
