@@ -4,8 +4,8 @@
 #    define ANT_RELATION_BITSET_INPLACE_CAPACITY 64
 #endif
 
-#include <ant/relation/relation_index.hpp>
 #include <ant/detail/core/dynamic_bitset.hpp>
+#include <ant/relation/relation_index.hpp>
 #include <ant/type_list.hpp>
 
 namespace ant {

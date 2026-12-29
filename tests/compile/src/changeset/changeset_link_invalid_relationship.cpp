@@ -1,4 +1,4 @@
-// expected-error: T is not a relation
+// expected-error: changeset_signature_traits: link and unlink require relationship types
 
 #include <ant/changeset.hpp>
 

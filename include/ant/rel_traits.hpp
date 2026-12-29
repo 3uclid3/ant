@@ -44,4 +44,13 @@ struct rel_traits<rel<First, Second>>
     using opposite_end = std::conditional_t<std::is_same_v<Role, typename first::role>, second, first>;
 };
 
+namespace detail {
+
+template<typename Rel, typename FirstRole, typename SecondRole>
+concept relation_role_pair = is_rel_v<Rel>
+                             && rel_traits<Rel>::template has_role<FirstRole>
+                             && rel_traits<Rel>::template has_role<SecondRole>
+                             && !std::is_same_v<FirstRole, SecondRole>;
+
+} // namespace detail
 } // namespace ant

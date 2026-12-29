@@ -1,9 +1,14 @@
 #pragma once
 
+#include <concepts>
+#include <utility>
+
 #include <ant/detail/changeset/change.hpp>
+#include <ant/detail/core/assert.hpp>
 #include <ant/detail/core/containers.hpp>
 #include <ant/detail/relation/relation_vtable.hpp>
 #include <ant/entity.hpp>
+#include <ant/rel_traits.hpp>
 #include <ant/schema.hpp>
 
 namespace ant {
@@ -34,9 +39,11 @@ public:
     auto emplace_detach(entity e) -> void;
 
     template<typename Rel, typename FirstRole, typename SecondRole>
+    requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
     auto emplace_link(entity first, entity second) -> void;
 
     template<typename Rel, typename FirstRole, typename SecondRole>
+    requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
     auto emplace_unlink(entity first, entity second) -> void;
 
     template<detail::component_type Component, typename... Args>
@@ -71,12 +78,14 @@ auto change_accumulator::emplace_detach(entity e) -> void
 }
 
 template<typename Rel, typename FirstRole, typename SecondRole>
+requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
 auto change_accumulator::emplace_link(entity first, entity second) -> void
 {
     emplace_relation<detail::link_change, Rel, FirstRole, SecondRole>(first, second);
 }
 
 template<typename Rel, typename FirstRole, typename SecondRole>
+requires detail::relation_role_pair<Rel, FirstRole, SecondRole>
 auto change_accumulator::emplace_unlink(entity first, entity second) -> void
 {
     emplace_relation<detail::unlink_change, Rel, FirstRole, SecondRole>(first, second);
@@ -98,14 +107,9 @@ template<template<cardinality, cardinality> class Change, typename Rel, typename
 auto change_accumulator::emplace_relation(entity first, entity second) -> void
 {
     using traits = rel_traits<Rel>;
-    using first_role = typename traits::first::role;
-    using second_role = typename traits::second::role;
-
-    static_assert((std::same_as<FirstRole, first_role> && std::same_as<SecondRole, second_role>)
-                  || (std::same_as<FirstRole, second_role> && std::same_as<SecondRole, first_role>));
     ANT_ASSERT(first != second);
 
-    if constexpr (std::same_as<FirstRole, second_role>)
+    if constexpr (std::same_as<FirstRole, typename traits::second::role>)
     {
         std::swap(first, second);
     }

@@ -1,4 +1,4 @@
-// expected-error: static assertion failed
+// expected-error: expected both distinct roles of the relationship
 
 #include <ant/changeset.hpp>
 

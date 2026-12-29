@@ -8,28 +8,6 @@
 
 namespace ant::detail {
 
-// determine if a type is a one-to-one relation
-template<typename T>
-struct is_one : std::false_type
-{
-};
-
-template<typename Role>
-struct is_one<one<Role>> : std::true_type
-{
-};
-
-// determine if a type is a one-to-many relation
-template<typename T>
-struct is_many : std::false_type
-{
-};
-
-template<typename Role>
-struct is_many<many<Role>> : std::true_type
-{
-};
-
 // determine the role of a type
 template<typename T>
 struct role_of;

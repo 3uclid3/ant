@@ -9,6 +9,7 @@
 #include <ant/database.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
 
+#include "testing/expect_assert.hpp"
 #include "testing/scene_store.hpp"
 
 namespace ant::detail { namespace {
@@ -140,6 +141,34 @@ TEST_CASE_FIXTURE(fixture<"entity target 0">, "change_accumulator::emplace_detac
     CHECK_EQ(change->entity, entities.target);
     CHECK_EQ(change->meta, &storage.schema.meta_of<testing::component<0>>());
 }
+
+#if ANT_ASSERT_ENABLED
+TEST_CASE("change_accumulator::emplace_link: rejects self-links in both role orders")
+{
+    using relationships = testing::scene<R"(
+        relation assignment one:driver one:vehicle
+        relation parenthood one:parent many:child
+        relation employment many:worker one:company
+        relation enrollment many:student many:course
+        entity target
+    )">;
+    auto [storage, entities] = scene_store<relationships>{};
+    change_accumulator changes{storage.schema};
+
+    auto check = [&]<typename Rel>() {
+        using first = typename Rel::first_role;
+        using second = typename Rel::second_role;
+        testing::expect_assert([&] { changes.emplace_link<Rel, first, second>(entities.target, entities.target); }, "first != second");
+        testing::expect_assert([&] { changes.emplace_link<Rel, second, first>(entities.target, entities.target); }, "first != second");
+        CHECK(changes.empty());
+    };
+
+    SUBCASE("one-to-one") { check.operator()<relationships::relation<"assignment">>(); }
+    SUBCASE("one-to-many") { check.operator()<relationships::relation<"parenthood">>(); }
+    SUBCASE("many-to-one") { check.operator()<relationships::relation<"employment">>(); }
+    SUBCASE("many-to-many") { check.operator()<relationships::relation<"enrollment">>(); }
+}
+#endif
 
 TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: emplace set env change with default ctor")
 {
