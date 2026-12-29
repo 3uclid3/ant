@@ -1,19 +1,107 @@
 #include <ant/scheduler.hpp>
 #include <doctest/doctest.h>
 
+#include <cstddef>
+#include <meta>
+#include <type_traits>
+
 #include <ant.testing/component.hpp>
+#include <ant.testing/doctest.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/assert.hpp>
 #include <ant/database.hpp>
+#include <ant/detail/core/assert.hpp>
 #include <ant/query.hpp>
 #include <ant/stage.hpp>
 
 namespace ant { namespace {
+
+static_assert(!std::is_constructible_v<scheduler::stage_handle, scheduler&, std::size_t, std::size_t>);
+static_assert(!std::is_constructible_v<scheduler::system_handle, scheduler&, std::size_t, std::size_t, std::size_t>);
 
 struct fixture
 {
     database _db{testing::scene<"component 0 1 2 3">::make_schema()};
     scheduler _scheduler{_db};
 };
+
+// Compilation does not yet use dependencies, so inspect the recorded edges directly.
+constexpr auto dense_schedules = [] consteval {
+    for (auto member : std::meta::nonstatic_data_members_of(^^scheduler, std::meta::access_context::unchecked()))
+    {
+        if (std::meta::identifier_of(member) == "_dense_schedules")
+        {
+            return member;
+        }
+    }
+    throw "Missing scheduler storage";
+}();
+
+struct restore_assert_handler
+{
+    ~restore_assert_handler();
+};
+
+restore_assert_handler::~restore_assert_handler()
+{
+    testing::install_default_assert_handler();
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: repeated registration returns the same stage for dependencies")
+{
+    auto target = _scheduler.stage<struct schedule, struct stage>().add([](env_of<testing::component<0>*>) {});
+    auto prerequisite = _scheduler.stage<schedule, stage>().add([](env_of<testing::component<0>*>) {});
+
+    CHECK_EQ(&target.after(prerequisite), &target);
+
+    const auto& stages = _scheduler.[:dense_schedules:].front().stages;
+    REQUIRE_EQ(stages.size(), 1);
+    REQUIRE_EQ(stages.front().systems.size(), 2);
+    const auto& dependencies = stages.front().systems.front().dependencies;
+    REQUIRE_EQ(dependencies.size(), 1);
+    CHECK_EQ(dependencies.front(), 1);
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: rejects unrelated handles without changing the compiled stage")
+{
+    int calls = 0;
+    auto local = _scheduler.stage<struct schedule, struct stage>();
+    auto target = local.add([&](env_of<testing::component<0>*>) { ++calls; });
+    auto prerequisite = local.add([](env_of<testing::component<0>*>) {});
+    target.after(prerequisite);
+
+    auto check_rejected = [&](const scheduler::system_handle& other) {
+        _scheduler.compile<schedule>();
+        int assertions = 0;
+        {
+            restore_assert_handler restore;
+            set_assert_handler([&](auto, auto, auto) { ++assertions; });
+            target.after(other);
+        }
+        CHECK_EQ(assertions, ANT_ASSERT_ENABLED);
+
+        const auto& dependencies = _scheduler.[:dense_schedules:].front().stages.front().systems.front().dependencies;
+        REQUIRE_EQ(dependencies.size(), 1);
+        CHECK_EQ(dependencies.front(), 1);
+        _scheduler.execute<schedule>();
+        CHECK_EQ(calls, 1);
+    };
+
+    auto system = [](env_of<testing::component<0>*>) {};
+    SUBCASE("another scheduler with the same schedule and stage")
+    {
+        scheduler other{_db};
+        check_rejected(other.stage<schedule, stage>().add(system));
+    }
+    SUBCASE("another schedule with the same local stage index")
+    {
+        check_rejected(_scheduler.stage<struct other_schedule, stage>().add(system));
+    }
+    SUBCASE("another stage in the same schedule")
+    {
+        check_rejected(_scheduler.stage<schedule, struct other_stage>().add(system));
+    }
+}
 
 TEST_CASE_FIXTURE(fixture, "scheduler::stage_handle::add: permits the same system type in different stages")
 {
@@ -39,6 +127,36 @@ TEST_CASE_FIXTURE(fixture, "scheduler::stage: infers the schedule from the stage
     _scheduler.execute<schedule>();
 
     CHECK_EQ(called, 1);
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::stage: fills a sparse slot for a schedule first registered on another scheduler")
+{
+    scheduler second{_db};
+    int first_a = 0;
+    int second_b = 0;
+    int second_a = 0;
+
+    _scheduler.stage<struct schedule_a, struct stage>().add([&](env_of<testing::component<0>*>) { ++first_a; });
+    second.stage<struct schedule_b, stage>().add([&](env_of<testing::component<0>*>) { ++second_b; });
+    second.stage<schedule_a, stage>().add([&](env_of<testing::component<0>*>) { ++second_a; });
+
+    _scheduler.compile<schedule_a>();
+    second.compile<schedule_b>();
+    second.compile<schedule_a>();
+
+    _scheduler.execute<schedule_a>();
+    CHECK_EQ(first_a, 1);
+    CHECK_EQ(second_b, 0);
+    CHECK_EQ(second_a, 0);
+
+    second.execute<schedule_b>();
+    CHECK_EQ(second_b, 1);
+    CHECK_EQ(second_a, 0);
+
+    second.execute<schedule_a>();
+    CHECK_EQ(first_a, 1);
+    CHECK_EQ(second_b, 1);
+    CHECK_EQ(second_a, 1);
 }
 
 TEST_CASE_FIXTURE(fixture, "scheduler::execute: empty schedule does nothing")
