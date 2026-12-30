@@ -13,7 +13,7 @@ namespace ant::detail { namespace {
 struct fixture : scene_store<testing::scene<"component 1\nentity target 0">>
 {
     lifecycle_registry _registry{storage.schema.component_range()};
-    batch _changes = storage.make_batch();
+    batch _changes{storage.schema};
     const entity_location location{storage.entities.locate(entities.target)};
 };
 

@@ -19,7 +19,7 @@ template<typename T>
 concept can_record_destroy = requires(T& changes) { changes.emplace_destroy(entity{}); };
 
 static_assert(!std::is_default_constructible_v<batch>);
-static_assert(!std::is_constructible_v<batch, const schema&>);
+static_assert(std::is_constructible_v<batch, const schema&>);
 static_assert(!std::is_constructible_v<batch, schema&&>);
 static_assert(!std::is_invocable_v<decltype(&database::make_batch), database&&>);
 static_assert(!std::is_copy_constructible_v<batch>);
@@ -121,6 +121,8 @@ TEST_CASE_FIXTURE(batch_fixture, "batch: move construction transfers pending cha
     std::vector<batch> batches;
     batches.push_back(std::move(changes));
     batches.reserve(batches.capacity() + 1);
+    CHECK_EQ(&changes.schema(), &db.schema());
+    CHECK_EQ(&batches.front().schema(), &db.schema());
 
     db.flush(std::span{&changes, 1});
     CHECK_FALSE(db.inspect().has_env<value>());

@@ -52,7 +52,7 @@ struct fixture : scene_store<testing::scene<Text>>
     catalog& _catalog{this->storage.catalog};
     env_registry& _env_registry{this->storage.envs};
     change_accumulator _accumulator{_schema};
-    batch _lifecycle_batch = this->storage.make_batch();
+    batch _lifecycle_batch{_schema};
     change_coalescer _coalescer{_schema, _entity_registry, _catalog};
     lifecycle_registry _lifecycle_registry{this->storage.schema.component_range()};
     change_executor _executor{this->storage, _lifecycle_registry};
@@ -157,7 +157,7 @@ struct relation_fixture : scene_store<testing::scene<relations + Text>>
 
     using scene_store<testing::scene<relations + Text>>::storage;
     change_accumulator accumulator{storage.schema};
-    batch lifecycle_batch = storage.make_batch();
+    batch lifecycle_batch{storage.schema};
     lifecycle_registry lifecycle{storage.schema.component_range()};
     change_executor executor{storage, lifecycle};
     coalesced_changes changes;

@@ -26,7 +26,8 @@ change; this document does not otherwise specify component access.
 
 ## Batches and changesets
 
-Applications obtain reusable `ant::batch` objects from `db.make_batch()`.
+Applications can use `db.make_batch()` or construct `ant::batch{db.schema()}`
+directly. Both create a reusable batch tied to that database's schema.
 Pass a batch to `database::execute` when the system requests a changeset.
 A reusable binding takes its batch at each invocation. Supply the batches
 to `database::flush` in the order in which it should consume them.
@@ -61,6 +62,8 @@ Each batch privately owns an `ant::detail::change_accumulator` that holds
 pending operations and their temporary construction data. Internal code and unit
 tests can record and inspect changes directly on the accumulator. The public
 batch exposes neither the accumulator nor unrestricted recording operations.
+During flush, `batch::consume_into` passes the accumulator by reference to
+the coalescer, which reads the changes in order and clears the accumulator.
 
 Execution and binding invocation borrow the batch for the call. For structural
 mutation, the system receives a `changeset` exposing only the operations its
@@ -75,8 +78,9 @@ and a `detail::entity_registry` directly. Callers using these internal types
 must supply matching objects and keep both alive for the changeset's lifetime.
 The constructor does not check their association.
 
-The issuing database must outlive the batch. The factory requires a database
-lvalue to prevent issuing a batch from a temporary. Using a batch with a
+`batch::schema()` returns a reference to the original schema. The database
+that owns it must outlive the batch. The constructor rejects temporary
+schemas and the factory requires a database lvalue. Using a batch with a
 different database must trigger an assertion, even if the schemas are
 identical. Execution and binding invocation check this before calling the
 system. Flush checks the entire span before consuming any batch.

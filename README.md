@@ -145,8 +145,9 @@ child a single parent row.
 ### Migrating from `ant::change_accumulator`
 
 Replace `ant::change_accumulator changes{db.schema()};` with
-`auto changes = db.make_batch();`. Include `<ant/database.hpp>` for the
-factory or `<ant/batch.hpp>` to name the type. Change helper parameters to
+`auto changes = db.make_batch();` or `ant::batch changes{db.schema()};`.
+Include `<ant/database.hpp>` for the factory or `<ant/batch.hpp>` to name
+the type. Change helper parameters to
 `ant::batch&` and ordered flush inputs to `std::span<ant::batch>`.
 
 Pass the batch to `db.execute(system, changes)` or `binding.invoke(changes)`.

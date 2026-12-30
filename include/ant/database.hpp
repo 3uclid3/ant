@@ -93,9 +93,9 @@ auto database::execute(T&& func) -> typename detail::function_traits<T>::return_
 template<typename T>
 auto database::execute(T&& func, batch& changes) -> detail::function_traits<T>::return_type
 {
-    ANT_ASSERT(&changes._accumulator.schema() == &schema(), "batch belongs to another database");
+    ANT_ASSERT(&changes.schema() == &schema(), "batch belongs to another database");
     detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
-    return arguments.invoke(_store, std::forward<T>(func), changes._accumulator);
+    return arguments.invoke(_store, std::forward<T>(func), changes);
 }
 
 } // namespace ant

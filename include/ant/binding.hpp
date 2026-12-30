@@ -274,7 +274,7 @@ template<typename... Supplied>
 template<typename Signature>
 auto basic_binding<Supplied...>::fn_argument<changeset<Signature>>::get(detail::store& store, batch& changes) -> changeset<Signature>
 {
-    return changeset<Signature>(changes._accumulator, store.entities);
+    return changes.make_changeset<Signature>(store.entities);
 }
 
 template<typename... Supplied>
@@ -310,7 +310,7 @@ auto basic_binding<Supplied...>::is_ready() const noexcept -> bool
 template<typename... Supplied>
 auto basic_binding<Supplied...>::invoke(batch& changes, Supplied... supplied) -> void
 {
-    ANT_ASSERT(&changes._accumulator.schema() == &_store->schema, "batch belongs to another database");
+    ANT_ASSERT(&changes.schema() == &_store->schema, "batch belongs to another database");
     _fn(*_store, changes, std::forward<Supplied>(supplied)...);
 }
 
