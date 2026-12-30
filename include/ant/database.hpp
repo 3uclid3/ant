@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ant/batch.hpp>
 #include <ant/binding.hpp>
 #include <ant/changeset.hpp>
 #include <ant/detail/changeset/lifecycle_registry.hpp>
@@ -26,6 +27,7 @@ public:
 
     auto schema() const noexcept -> const ant::schema&;
     auto inspect() const noexcept -> inspector;
+    [[nodiscard]] auto make_batch() -> batch;
 
     template<detail::component_type Component, typename T>
     auto on_attach(T&& func) -> void;

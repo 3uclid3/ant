@@ -13,6 +13,11 @@ database::database(ant::schema schema)
 {
 }
 
+auto database::make_batch() -> batch
+{
+    return batch{schema()};
+}
+
 auto database::flush(std::span<change_accumulator> accumulators) -> void
 {
     // Validate the entire batch before consuming any pending constructors.

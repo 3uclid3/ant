@@ -24,6 +24,7 @@ target_sources(ant
       include
     FILES
       include/ant/assert.hpp
+      include/ant/batch.hpp
       include/ant/binding.hpp
       include/ant/change_accumulator.hpp
       include/ant/changeset.hpp
@@ -117,6 +118,7 @@ target_sources(ant
     src/detail/store/table_column.cpp
     src/detail/query/compiled_query.cpp
     src/detail/query/query_cursor.cpp
+    src/batch.cpp
     src/database.cpp
     src/schema.cpp
 )
