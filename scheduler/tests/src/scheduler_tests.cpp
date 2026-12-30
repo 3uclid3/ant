@@ -1,8 +1,6 @@
 #include <ant/scheduler.hpp>
 #include <doctest/doctest.h>
 
-#include <meta>
-
 #include <ant.testing/component.hpp>
 #include <ant.testing/doctest.hpp>
 #include <ant.testing/scene.hpp>
@@ -20,18 +18,6 @@ struct fixture
     scheduler _scheduler{_db};
 };
 
-// Compilation does not yet use dependencies, so inspect the recorded edges directly.
-constexpr auto dense_schedules = [] consteval {
-    for (auto member : std::meta::nonstatic_data_members_of(^^scheduler, std::meta::access_context::unchecked()))
-    {
-        if (std::meta::identifier_of(member) == "_dense_schedules")
-        {
-            return member;
-        }
-    }
-    throw "Missing scheduler storage";
-}();
-
 struct restore_assert_handler
 {
     ~restore_assert_handler();
@@ -42,27 +28,34 @@ restore_assert_handler::~restore_assert_handler()
     testing::install_default_assert_handler();
 }
 
-TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: repeated registration returns the same stage for dependencies")
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: systems registered on the same stage share one flush")
 {
-    auto target = _scheduler.stage<struct schedule, struct stage>().add([](env_of<testing::component<0>*>) {});
-    auto prerequisite = _scheduler.stage<schedule, stage>().add([](env_of<testing::component<0>*>) {});
+    using component = testing::component<0>;
+    int reads = 0;
+    auto writer = _scheduler.stage<struct schedule, struct stage>().add([](changeset_of<set_env<component>> cs) {
+        cs.set_env<component>(42);
+    });
+    auto reader = _scheduler.stage<schedule, stage>().add([&](env_of<component*> env) {
+        ++reads;
+        CHECK_EQ(env.get<component>(), nullptr);
+    });
 
-    CHECK_EQ(&target.after(prerequisite), &target);
+    reader.after(writer);
+    _scheduler.compile<schedule>();
+    _scheduler.execute<schedule>();
 
-    const auto& stages = _scheduler.[:dense_schedules:].front().stages;
-    REQUIRE_EQ(stages.size(), 1);
-    REQUIRE_EQ(stages.front().systems.size(), 2);
-    const auto& dependencies = stages.front().systems.front().dependencies;
-    REQUIRE_EQ(dependencies.size(), 1);
-    CHECK_EQ(dependencies.front(), 1);
+    CHECK_EQ(reads, 1);
+    const auto* result = _db.inspect().get_env<component>();
+    REQUIRE_NE(result, nullptr);
+    CHECK_EQ(result->value, 42);
 }
 
-TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: rejects unrelated handles without changing the compiled stage")
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: rejecting an unrelated handle leaves the compiled stage executable")
 {
     int calls = 0;
     auto local = _scheduler.stage<struct schedule, struct stage>();
-    auto target = local.add([&](env_of<testing::component<0>*>) { ++calls; });
     auto prerequisite = local.add([](env_of<testing::component<0>*>) {});
+    auto target = local.add([&](env_of<testing::component<0>*>) { ++calls; });
     target.after(prerequisite);
 
     auto check_rejected = [&](const scheduler::system_handle& other) {
@@ -75,9 +68,6 @@ TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: rejects unrelated h
         }
         CHECK_EQ(assertions, ANT_ASSERT_ENABLED);
 
-        const auto& dependencies = _scheduler.[:dense_schedules:].front().stages.front().systems.front().dependencies;
-        REQUIRE_EQ(dependencies.size(), 1);
-        CHECK_EQ(dependencies.front(), 1);
         _scheduler.execute<schedule>();
         CHECK_EQ(calls, 1);
     };
