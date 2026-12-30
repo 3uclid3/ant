@@ -1,5 +1,6 @@
 ant_add_integration_tests(ant_integration
   src/main.cpp
+  src/batch_tests.cpp
   src/relation/lifecycle_tests.cpp
   src/relation/multiple_relations_tests.cpp
   src/relation/one_to_one_tests.cpp

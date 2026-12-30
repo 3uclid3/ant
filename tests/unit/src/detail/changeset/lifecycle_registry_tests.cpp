@@ -4,6 +4,7 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/batch.hpp>
+#include <ant/changeset.hpp>
 #include <ant/detail/store/entity_location.hpp>
 
 #include "testing/scene_store.hpp"
@@ -49,6 +50,23 @@ TEST_CASE_FIXTURE(fixture, "lifecycle_registry: keeps attach and detach callback
 
     CHECK_EQ(attaches, 1);
     CHECK_EQ(detaches, 1);
+}
+
+TEST_CASE_FIXTURE(fixture, "lifecycle_registry: injects binding arguments")
+{
+    entity created{};
+    _registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(
+        storage,
+        [&](entity actual, const testing::component<0>& value, changeset_of<create> changes) {
+            CHECK_EQ(actual, entities.target);
+            CHECK_EQ(value.value, 0u);
+            created = changes.create();
+        }));
+
+    _registry.invoke_detach<testing::component<0>>(_changes, entities.target, storage.catalog.at(location.table), location.row);
+
+    CHECK_NE(created, entities.target);
+    CHECK(storage.entities.contains(created));
 }
 
 }} // namespace ant::detail

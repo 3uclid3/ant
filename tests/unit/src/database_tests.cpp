@@ -3,9 +3,7 @@
 
 #include <array>
 #include <span>
-#include <type_traits>
 #include <utility>
-#include <vector>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/database_scene_backend.hpp>
@@ -14,17 +12,6 @@
 #include "testing/expect_assert.hpp"
 
 namespace ant { namespace {
-
-template<typename T>
-concept can_record_destroy = requires(T& changes) { changes.emplace_destroy(entity{}); };
-
-static_assert(!std::is_default_constructible_v<batch>);
-static_assert(std::is_constructible_v<batch, const schema&>);
-static_assert(!std::is_constructible_v<batch, schema&&>);
-static_assert(!std::is_copy_constructible_v<batch>);
-static_assert(!std::is_copy_assignable_v<batch>);
-static_assert(!std::is_move_assignable_v<batch>);
-static_assert(!can_record_destroy<batch>);
 
 #if ANT_ASSERT_ENABLED
 using ownership_scene = testing::scene<R"(
@@ -45,14 +32,6 @@ TEST_CASE_FIXTURE(ownership_fixture, "database::execute: rejects a foreign batch
 {
     bool ran = false;
     testing::expect_assert([&] { db.execute([&](changeset_of<create>) { ran = true; }, foreign); }, "batch belongs to another database");
-    CHECK_FALSE(ran);
-}
-
-TEST_CASE_FIXTURE(ownership_fixture, "binding::invoke: rejects a foreign batch before invoking the system")
-{
-    bool ran = false;
-    auto system = db.bind([&](changeset_of<create>) { ran = true; });
-    testing::expect_assert([&] { system.invoke(foreign); }, "batch belongs to another database");
     CHECK_FALSE(ran);
 }
 
@@ -84,132 +63,6 @@ TEST_CASE_FIXTURE(ownership_fixture, "database::flush: rejects a foreign batch b
 }
 #endif
 
-using value = testing::component<0>;
-using spawn = changeset_of<create, attach<value>>;
-using set_value = changeset_of<set_env<value>>;
-
-struct batch_fixture
-{
-    database db{testing::scene<"component 0">::make_schema()};
-    batch changes{db.schema()};
-};
-
-TEST_CASE_FIXTURE(batch_fixture, "database::execute: creates the identity immediately and publishes the row at flush")
-{
-    const auto e = db.execute(
-        [](spawn cs) {
-            const auto id = cs.create();
-            cs.attach<value>(id, 42);
-            return id;
-        },
-        changes);
-
-    CHECK(db.inspect().contains(e));
-    db.execute([&](query_of<const value> rows) { CHECK_FALSE(rows.row(e).has_value()); });
-    db.flush(std::span{&changes, 1});
-    db.execute([&](query_of<const value> rows) {
-        auto row = rows.row(e);
-        REQUIRE(row.has_value());
-        CHECK_EQ(row->get<value>().value, 42u);
-    });
-}
-
-TEST_CASE_FIXTURE(batch_fixture, "binding::invoke: changeset writes into the provided batch")
-{
-    auto record = db.bind([](set_value cs) { cs.set_env<value>(42); });
-    record.invoke(changes);
-
-    CHECK_FALSE(db.inspect().has_env<value>());
-    db.flush(std::span{&changes, 1});
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 42u);
-}
-
-TEST_CASE_FIXTURE(batch_fixture, "batch: move construction transfers pending changes and leaves an empty reusable source")
-{
-    db.execute([](set_value cs) { cs.set_env<value>(12); }, changes);
-    std::vector<batch> batches;
-    batches.push_back(std::move(changes));
-    batches.reserve(batches.capacity() + 1);
-    CHECK_EQ(&changes.schema(), &db.schema());
-    CHECK_EQ(&batches.front().schema(), &db.schema());
-
-    db.flush(std::span{&changes, 1});
-    CHECK_FALSE(db.inspect().has_env<value>());
-    db.flush(batches);
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 12u);
-
-    db.execute([](set_value cs) { cs.set_env<value>(42); }, changes);
-    db.flush(std::span{&changes, 1});
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 42u);
-}
-
-TEST_CASE_FIXTURE(batch_fixture, "database::flush: an empty span and a consumed batch have no effect")
-{
-    db.flush(std::span<batch>{});
-    db.execute([](set_value cs) { cs.set_env<value>(12); }, changes);
-    db.flush(std::span{&changes, 1});
-    REQUIRE(db.inspect().has_env<value>());
-    db.execute([](env_of<value> env) { env.get<value>().value = 17; });
-    db.flush(std::span{&changes, 1});
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 17u);
-
-    db.execute([](set_value cs) { cs.set_env<value>(42); }, changes);
-    db.flush(std::span{&changes, 1});
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 42u);
-}
-
-TEST_CASE_FIXTURE(batch_fixture, "database::flush: the first attachment in input order wins")
-{
-    std::array batches{batch{db.schema()}, batch{db.schema()}};
-    auto e = db.execute([](changeset_of<create> cs) { return cs.create(); }, batches[0]);
-
-    auto record = [&](batch& target, unsigned n) {
-        db.execute([&](changeset_of<attach<value>> cs) { cs.attach<value>(e, n); }, target);
-    };
-    SUBCASE("recording order within one batch")
-    {
-        record(batches[0], 12);
-        record(batches[0], 42);
-    }
-    SUBCASE("span order across batches")
-    {
-        record(batches[1], 42);
-        record(batches[0], 12);
-    }
-    db.flush(batches);
-    REQUIRE(db.inspect().has<value>(e));
-    CHECK_EQ(db.inspect().get<value>(e)->value, 12u);
-}
-
-TEST_CASE_FIXTURE(batch_fixture, "database::flush: the first environment set in input order wins")
-{
-    std::array batches{batch{db.schema()}, batch{db.schema()}};
-    unsigned n = 0;
-    auto record = db.bind([&](set_value cs) { cs.set_env<value>(n); });
-    SUBCASE("recording order within one batch")
-    {
-        n = 12;
-        record.invoke(batches[0]);
-        n = 42;
-        record.invoke(batches[0]);
-    }
-    SUBCASE("span order across batches")
-    {
-        n = 42;
-        record.invoke(batches[1]);
-        n = 12;
-        record.invoke(batches[0]);
-    }
-    db.flush(batches);
-    REQUIRE(db.inspect().has_env<value>());
-    CHECK_EQ(db.inspect().get_env<value>()->value, 12u);
-}
-
 TEST_CASE("database::flush: detaching an absent component leaves a rowless entity alive")
 {
     using scene = testing::scene<"component 0\nentity empty">;
@@ -221,29 +74,6 @@ TEST_CASE("database::flush: detaching an absent component leaves a rowless entit
     db.flush(std::span{&changes, 1});
     CHECK(db.inspect().contains(entities.empty));
     CHECK_FALSE(db.inspect().has<testing::component<0>>(entities.empty));
-}
-
-TEST_CASE("database::flush: detach callbacks record changes for the next round")
-{
-    using scene = testing::scene<"component 1\nentity target 0=42">;
-    using saved = testing::component<1>;
-    database db{scene::make_schema()};
-    const auto entities = scene::setup(testing::database_scene_backend{db});
-    batch changes{db.schema()};
-
-    db.on_detach<value>([&](entity actual, const value& removed, changeset_of<set_env<saved>> cs) {
-        CHECK_EQ(actual, entities.target);
-        cs.set_env<saved>(removed.value);
-    });
-    db.on_detach<value>([](entity, const value&, env_of<const saved*> env) {
-        CHECK_FALSE(env.has<saved>());
-    });
-
-    db.execute([&](changeset_of<detach<value>> cs) { cs.detach<value>(entities.target); }, changes);
-    db.flush(std::span{&changes, 1});
-
-    REQUIRE(db.inspect().has_env<saved>());
-    CHECK_EQ(db.inspect().get_env<saved>()->value, 42u);
 }
 
 TEST_CASE("database::flush: executes cascading lifecycle changes until empty")

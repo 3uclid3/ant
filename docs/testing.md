@@ -88,9 +88,8 @@ the build output. To see the matched diagnostic for a passing case, run
 
 ## Writing tests
 
-Keep simple API checks such as constructibility and assignment in the
-corresponding unit test file using `static_assert`. Reserve standalone
-compile tests for complex cases such as typed signatures and their diagnostics.
+Reserve standalone compile tests for complex cases such as typed signatures
+and their diagnostics.
 
 ### One behavior per unit test
 

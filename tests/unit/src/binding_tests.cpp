@@ -12,6 +12,7 @@
 #include <ant/detail/relation/rel_member.hpp>
 #include <ant/relation/relation_bitset.hpp>
 
+#include "testing/expect_assert.hpp"
 #include "testing/scene_backend.hpp"
 #include "testing/scene_store.hpp"
 
@@ -321,6 +322,18 @@ TEST_CASE("binding_descriptor::describe: combines changeset, env and queries")
     CHECK_EQ(bd.queries.writes, component_bitset_of<testing::component<4>>());
     CHECK_EQ(bd.queries.excludes, component_bitset_of<testing::component<5>>());
 }
+
+#if ANT_ASSERT_ENABLED
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: rejects a foreign batch before invoking the system")
+{
+    env_fixture other;
+    bool ran = false;
+    binding system{storage, [&](changeset_of<create>) { ran = true; }};
+
+    testing::expect_assert([&] { system.invoke(other.pending); }, "batch belongs to another database");
+    CHECK_FALSE(ran);
+}
+#endif
 
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: invokes the function")
 {
