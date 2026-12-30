@@ -1,7 +1,6 @@
 #pragma once
 
 #include <concepts>
-#include <span>
 #include <utility>
 
 #include <ant/detail/changeset/change.hpp>
@@ -17,6 +16,9 @@ namespace ant::detail {
 class change_accumulator
 {
 public:
+    using iterator = vector<change>::iterator;
+    using const_iterator = vector<change>::const_iterator;
+
     explicit change_accumulator(const ant::schema& schema) noexcept;
 
     change_accumulator(const change_accumulator&) = delete;
@@ -51,8 +53,10 @@ public:
 
     auto empty() const noexcept -> bool;
     auto size() const noexcept -> std::size_t;
-    auto changes() const noexcept -> std::span<const change>;
-    auto changes() noexcept -> std::span<change>;
+    auto begin() noexcept -> iterator;
+    auto end() noexcept -> iterator;
+    auto begin() const noexcept -> const_iterator;
+    auto end() const noexcept -> const_iterator;
     auto clear() noexcept -> void;
 
 private:

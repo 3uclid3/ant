@@ -140,7 +140,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the pro
     arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, accumulator);
 
     REQUIRE_EQ(accumulator.size(), 1u);
-    CHECK(std::holds_alternative<set_change>(accumulator.changes()[0]));
+    CHECK(std::holds_alternative<set_change>(*accumulator.begin()));
     CHECK_FALSE(storage.envs.has<component1>());
 }
 

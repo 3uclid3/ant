@@ -27,14 +27,24 @@ auto change_accumulator::size() const noexcept -> std::size_t
     return _buffer.size();
 }
 
-auto change_accumulator::changes() const noexcept -> std::span<const change>
+auto change_accumulator::begin() noexcept -> iterator
 {
-    return _buffer;
+    return _buffer.begin();
 }
 
-auto change_accumulator::changes() noexcept -> std::span<change>
+auto change_accumulator::end() noexcept -> iterator
 {
-    return _buffer;
+    return _buffer.end();
+}
+
+auto change_accumulator::begin() const noexcept -> const_iterator
+{
+    return _buffer.begin();
+}
+
+auto change_accumulator::end() const noexcept -> const_iterator
+{
+    return _buffer.end();
 }
 
 auto change_accumulator::clear() noexcept -> void

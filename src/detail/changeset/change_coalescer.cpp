@@ -56,7 +56,7 @@ change_coalescer::change_coalescer(const schema& schema, entity_registry& entity
 auto change_coalescer::consume(change_accumulator& accumulator) -> void
 {
     ANT_ASSERT(&accumulator.schema() == &_schema, "accumulator belongs to another database");
-    for (change& c : accumulator.changes())
+    for (change& c : accumulator)
     {
         std::visit([this](auto& value) { consume_change(value); }, c);
     }

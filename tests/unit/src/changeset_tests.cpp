@@ -40,7 +40,7 @@ TEST_CASE_FIXTURE(fixture<"entity target">, "changeset::destroy: emplace destroy
     cs.destroy(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::destroy_change>(_accumulator.changes()[0]));
+    CHECK(std::holds_alternative<detail::destroy_change>(*_accumulator.begin()));
 }
 
 TEST_CASE_FIXTURE(fixture<"component 0\nentity target">, "changeset::attach: emplace attach change")
@@ -49,7 +49,7 @@ TEST_CASE_FIXTURE(fixture<"component 0\nentity target">, "changeset::attach: emp
     cs.attach<testing::component<0>>(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::attach_change>(_accumulator.changes()[0]));
+    CHECK(std::holds_alternative<detail::attach_change>(*_accumulator.begin()));
 }
 
 TEST_CASE_FIXTURE(fixture<"entity target 0">, "changeset::detach: emplace detach change")
@@ -58,7 +58,7 @@ TEST_CASE_FIXTURE(fixture<"entity target 0">, "changeset::detach: emplace detach
     cs.detach<testing::component<0>>(entities.target);
 
     REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::detach_change>(_accumulator.changes()[0]));
+    CHECK(std::holds_alternative<detail::detach_change>(*_accumulator.begin()));
 }
 
 TEST_CASE_FIXTURE(fixture<"component 0">, "changeset::set_env: emplace set change")
@@ -67,7 +67,7 @@ TEST_CASE_FIXTURE(fixture<"component 0">, "changeset::set_env: emplace set chang
     cs.set_env<testing::component<0>>();
 
     REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::set_change>(_accumulator.changes()[0]));
+    CHECK(std::holds_alternative<detail::set_change>(*_accumulator.begin()));
 }
 
 TEST_CASE_FIXTURE(fixture<"component 0">, "changeset::unset: emplace unset change")
@@ -76,7 +76,7 @@ TEST_CASE_FIXTURE(fixture<"component 0">, "changeset::unset: emplace unset chang
     cs.unset_env<testing::component<0>>();
 
     REQUIRE_EQ(_accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::unset_change>(_accumulator.changes()[0]));
+    CHECK(std::holds_alternative<detail::unset_change>(*_accumulator.begin()));
 }
 
 }} // namespace ant
