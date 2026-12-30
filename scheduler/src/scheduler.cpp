@@ -4,17 +4,14 @@
 
 namespace ant {
 
-scheduler::system_handle::system_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index, std::size_t system_index) noexcept
-    : _scheduler(scheduler)
-    , _schedule_index(schedule_index)
-    , _stage_index(stage_index)
-    , _system_index(system_index)
-{
-}
-
 auto scheduler::system_handle::after(const system_handle& other) -> system_handle&
 {
-    ANT_ASSERT(_stage_index == other._stage_index);
+    const bool same_stage = &_scheduler == &other._scheduler && _schedule_index == other._schedule_index && _stage_index == other._stage_index;
+    ANT_ASSERT(same_stage, "Dependencies require systems in the same scheduler, schedule and stage");
+    if (!same_stage)
+    {
+        return *this;
+    }
 
     stage_node& stage = _scheduler._dense_schedules[_schedule_index].stages[_stage_index];
 
@@ -22,6 +19,14 @@ auto scheduler::system_handle::after(const system_handle& other) -> system_handl
     stage.systems[_system_index].dependencies.emplace_back(other._system_index);
 
     return *this;
+}
+
+scheduler::system_handle::system_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index, std::size_t system_index) noexcept
+    : _scheduler(scheduler)
+    , _schedule_index(schedule_index)
+    , _stage_index(stage_index)
+    , _system_index(system_index)
+{
 }
 
 scheduler::stage_handle::stage_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index) noexcept
@@ -55,12 +60,15 @@ auto scheduler::stage_impl(schedule_type_id schedule_id, stage_type_id type_id) 
     if (schedule_id >= _sparse_schedules.size())
     {
         _sparse_schedules.resize(schedule_id + 1, schedule_type_indexer::npos);
-        _sparse_schedules[schedule_id] = _dense_schedules.size();
-
-        _dense_schedules.emplace_back();
     }
 
-    const std::size_t schedule_index = _sparse_schedules[schedule_id];
+    auto& schedule_index = _sparse_schedules[schedule_id];
+    if (schedule_index == schedule_type_indexer::npos)
+    {
+        _dense_schedules.emplace_back();
+        schedule_index = _dense_schedules.size() - 1;
+    }
+
     schedule_node& schedule = _dense_schedules[schedule_index];
 
     auto it = std::ranges::find_if(schedule.stages, [type_id](const stage_node& stage) {

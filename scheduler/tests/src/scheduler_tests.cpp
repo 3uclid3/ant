@@ -2,8 +2,11 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
+#include <ant.testing/doctest.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/assert.hpp>
 #include <ant/database.hpp>
+#include <ant/detail/core/assert.hpp>
 #include <ant/query.hpp>
 #include <ant/stage.hpp>
 
@@ -14,6 +17,76 @@ struct fixture
     database _db{testing::scene<"component 0 1 2 3">::make_schema()};
     scheduler _scheduler{_db};
 };
+
+struct restore_assert_handler
+{
+    ~restore_assert_handler();
+};
+
+restore_assert_handler::~restore_assert_handler()
+{
+    testing::install_default_assert_handler();
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: systems registered on the same stage share one flush")
+{
+    using component = testing::component<0>;
+    int reads = 0;
+    auto writer = _scheduler.stage<struct schedule, struct stage>().add([](changeset_of<set_env<component>> cs) {
+        cs.set_env<component>(42);
+    });
+    auto reader = _scheduler.stage<schedule, stage>().add([&](env_of<component*> env) {
+        ++reads;
+        CHECK_EQ(env.get<component>(), nullptr);
+    });
+
+    reader.after(writer);
+    _scheduler.compile<schedule>();
+    _scheduler.execute<schedule>();
+
+    CHECK_EQ(reads, 1);
+    const auto* result = _db.inspect().get_env<component>();
+    REQUIRE_NE(result, nullptr);
+    CHECK_EQ(result->value, 42);
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::system_handle::after: rejecting an unrelated handle leaves the compiled stage executable")
+{
+    int calls = 0;
+    auto local = _scheduler.stage<struct schedule, struct stage>();
+    auto prerequisite = local.add([](env_of<testing::component<0>*>) {});
+    auto target = local.add([&](env_of<testing::component<0>*>) { ++calls; });
+    target.after(prerequisite);
+
+    auto check_rejected = [&](const scheduler::system_handle& other) {
+        _scheduler.compile<schedule>();
+        int assertions = 0;
+        {
+            restore_assert_handler restore;
+            set_assert_handler([&](auto, auto, auto) { ++assertions; });
+            target.after(other);
+        }
+        CHECK_EQ(assertions, ANT_ASSERT_ENABLED);
+
+        _scheduler.execute<schedule>();
+        CHECK_EQ(calls, 1);
+    };
+
+    auto system = [](env_of<testing::component<0>*>) {};
+    SUBCASE("another scheduler with the same schedule and stage")
+    {
+        scheduler other{_db};
+        check_rejected(other.stage<schedule, stage>().add(system));
+    }
+    SUBCASE("another schedule with the same local stage index")
+    {
+        check_rejected(_scheduler.stage<struct other_schedule, stage>().add(system));
+    }
+    SUBCASE("another stage in the same schedule")
+    {
+        check_rejected(_scheduler.stage<schedule, struct other_stage>().add(system));
+    }
+}
 
 TEST_CASE_FIXTURE(fixture, "scheduler::stage_handle::add: permits the same system type in different stages")
 {
@@ -39,6 +112,36 @@ TEST_CASE_FIXTURE(fixture, "scheduler::stage: infers the schedule from the stage
     _scheduler.execute<schedule>();
 
     CHECK_EQ(called, 1);
+}
+
+TEST_CASE_FIXTURE(fixture, "scheduler::stage: fills a sparse slot for a schedule first registered on another scheduler")
+{
+    scheduler second{_db};
+    int first_a = 0;
+    int second_b = 0;
+    int second_a = 0;
+
+    _scheduler.stage<struct schedule_a, struct stage>().add([&](env_of<testing::component<0>*>) { ++first_a; });
+    second.stage<struct schedule_b, stage>().add([&](env_of<testing::component<0>*>) { ++second_b; });
+    second.stage<schedule_a, stage>().add([&](env_of<testing::component<0>*>) { ++second_a; });
+
+    _scheduler.compile<schedule_a>();
+    second.compile<schedule_b>();
+    second.compile<schedule_a>();
+
+    _scheduler.execute<schedule_a>();
+    CHECK_EQ(first_a, 1);
+    CHECK_EQ(second_b, 0);
+    CHECK_EQ(second_a, 0);
+
+    second.execute<schedule_b>();
+    CHECK_EQ(second_b, 1);
+    CHECK_EQ(second_a, 0);
+
+    second.execute<schedule_a>();
+    CHECK_EQ(first_a, 1);
+    CHECK_EQ(second_b, 1);
+    CHECK_EQ(second_a, 1);
 }
 
 TEST_CASE_FIXTURE(fixture, "scheduler::execute: empty schedule does nothing")
