@@ -1,11 +1,11 @@
 #include <ant/reflection/relation.hpp>
 #include <doctest/doctest.h>
 
+#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/database.hpp>
 #include <ant/inspector.hpp>
 #include <ant/reflection/detail/relation_vtable.hpp>
-
-#include "testing/scene_store.hpp"
 
 namespace ant::reflection { namespace {
 
@@ -17,9 +17,11 @@ using scene = testing::scene<R"(
 )">;
 using family = scene::relation<"family">;
 
-struct fixture : ant::detail::scene_store<scene>
+struct fixture
 {
-    inspector inspect{storage};
+    database db{scene::make_schema()};
+    scene::entities entities{scene::setup(testing::database_scene_backend{db})};
+    inspector inspect{db.inspect()};
     relation entry{detail::relation_vtable_of<family>()};
 };
 

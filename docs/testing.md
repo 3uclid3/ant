@@ -13,7 +13,7 @@ under `<extension>/tests/`.
 | Core integration tests | [tests/integration/src](../tests/integration/src/) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
 | Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation, backend interface and system fixture tests using doctest. |
 | Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
-| Reflection tests | [reflection/tests/src](../reflection/tests/src/) | Type descriptors, read-only field access and schema extension visitors. |
+| Reflection tests | [reflection/tests/src](../reflection/tests/src/) | Unit tests for type metadata and schema registration. Integration tests for entity reads and registry visitors. |
 
 Tests for `ant.testing` use public Ant headers. The scene description validates
 relations at compile time. Unit tests call the same `constexpr` parser and
@@ -23,7 +23,11 @@ checks in the [core backend tests](../tests/unit/src/detail/store/scene_backend_
 This lets the testing library suite run without access to Ant's internal
 registry or tables.
 
-Each runtime suite owns its `src/main.cpp`. The entry point defines
+Reflection integration tests use `testing::database_scene_backend` and
+`db.inspect()` to read entities through the public API. Reflection unit tests
+construct descriptors and the schema extension directly.
+
+Each runtime suite uses a `src/main.cpp` entry point that defines
 `DOCTEST_CONFIG_IMPLEMENT` and calls
 [`ant::testing::install_default_assert_handler()`](../testing/include/ant.testing/doctest.hpp)
 before running doctest. This reports failed Ant assertions as fatal test
@@ -251,14 +255,13 @@ flushes visible in the test body.
 #### Core test fixtures
 
 The [storage backend](../tests/unit/src/testing/scene_backend.hpp)
-is shared by core and reflection unit tests through the `ant_test_scene`
-target. It validates the schema and link cardinalities
+belongs to core unit tests. It validates the schema and link cardinalities
 before allocating entities. Missing schema types, duplicate links and
 cardinality conflicts throw `ant::testing::scene_error`, derived from
 `std::runtime_error`. Invalid scene syntax still fails at compile time.
 After validation, the backend inserts rows directly into their final tables. Entities without components or links have no table row.
 
-Both suites use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
+Core tests use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
 to own a complete store and the named entity handles. Use
 `auto [storage, entities] = scene_store<family>{};` to access them separately.
 

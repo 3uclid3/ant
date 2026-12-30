@@ -5,11 +5,12 @@
 #include <vector>
 
 #include <ant.testing/component.hpp>
+#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/database.hpp>
 #include <ant/inspector.hpp>
 #include <ant/reflection/schema_extension.hpp>
-
-#include "testing/scene_store.hpp"
+#include <ant/schema.hpp>
 
 namespace ant::reflection { namespace {
 
@@ -27,21 +28,13 @@ using scene = testing::scene<R"(
 )">;
 using family = scene::relation<"family">;
 
-struct fixture : ant::detail::scene_store<scene>
+struct fixture
 {
-    fixture();
-
-    inspector inspect{storage};
     registry types;
+    database db{schema::configure().extend<schema_extension>(types).define<family>().define<position>().define<velocity>().build()};
+    scene::entities entities{scene::setup(testing::database_scene_backend{db})};
+    inspector inspect{db.inspect()};
 };
-
-fixture::fixture()
-{
-    schema_extension extension{types};
-    extension.define<family>();
-    extension.define<position>();
-    extension.define<velocity>();
-}
 
 TEST_CASE_FIXTURE(fixture, "reflection::registry::visit_components: borrows the selected entity's components")
 {

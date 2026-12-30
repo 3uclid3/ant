@@ -2,20 +2,22 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/component.hpp>
+#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant/database.hpp>
 #include <ant/inspector.hpp>
 #include <ant/reflection/detail/component_vtable.hpp>
-
-#include "testing/scene_store.hpp"
 
 namespace ant::reflection { namespace {
 
 using velocity = testing::component<1>;
 using scene = testing::scene<"entity moving 1=7\nentity stationary 0">;
 
-struct fixture : ant::detail::scene_store<scene>
+struct fixture
 {
-    inspector inspect{storage};
+    database db{scene::make_schema()};
+    scene::entities entities{scene::setup(testing::database_scene_backend{db})};
+    inspector inspect{db.inspect()};
     component speed{detail::component_vtable_of<velocity>()};
 };
 
