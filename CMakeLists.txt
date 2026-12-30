@@ -120,11 +120,13 @@ target_sources(ant
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
   option(ANT_BUILD_TESTING "Build ant.testing library" ON)
   option(ANT_BUILD_SCHEDULER "Build ant.scheduler library" ON)
+  option(ANT_BUILD_REFLECTION "Build ant.reflection library" ON)
 
   option(ANT_BUILD_TESTS "Build ant tests" ON)
 else()
   option(ANT_BUILD_TESTING "Build ant.testing library" OFF)
   option(ANT_BUILD_SCHEDULER "Build ant.scheduler library" OFF)
+  option(ANT_BUILD_REFLECTION "Build ant.reflection library" OFF)
 
   option(ANT_BUILD_TESTS "Build ant tests" OFF)
 endif()
@@ -142,4 +144,8 @@ endif()
 
 if(ANT_BUILD_SCHEDULER)
   add_subdirectory(scheduler)
+endif()
+
+if(ANT_BUILD_REFLECTION)
+  add_subdirectory(reflection)
 endif()
