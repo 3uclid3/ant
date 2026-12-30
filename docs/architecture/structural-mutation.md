@@ -26,17 +26,12 @@ change; this document does not otherwise specify component access.
 
 ## Batches and changesets
 
-**Current API.** Applications construct `ant::change_accumulator` from
-`db.schema()`, as shown in the [README](../../README.md#quick-example).
-
-**Approved target.** `ant::change_accumulator` will move to
-`ant::detail::change_accumulator` and become an implementation detail.
-Applications will obtain reusable `ant::batch` objects from `db.make_batch()`.
+Applications obtain reusable `ant::batch` objects from `db.make_batch()`.
 Pass a batch to `database::execute` when the system requests a changeset.
 A reusable binding takes its batch at each invocation. Supply the batches
 to `database::flush` in the order in which it should consume them.
 
-This target example assumes the schema defines `position` with one `float`
+This example assumes the schema defines `position` with one `float`
 field. The system records into batch 1 before batch 0, but flush consumes
 batch 0 first.
 
@@ -62,8 +57,8 @@ void populate(ant::database& db)
 
 ### Ownership and borrowing
 
-Each batch privately owns an `ant::detail::change_accumulator` that holds pending
-operations and their temporary construction data. Internal code and unit
+Each batch privately owns an `ant::detail::change_accumulator` that holds
+pending operations and their temporary construction data. Internal code and unit
 tests can record and inspect changes directly on the accumulator. The public
 batch exposes neither the accumulator nor unrestricted recording operations.
 
@@ -72,15 +67,23 @@ mutation, the system receives a `changeset` exposing only the operations its
 signature declares. Ant never injects a batch or an unrestricted recorder.
 The signature cannot restrict access through captured references.
 
-A changeset borrows the accumulator and database state. Both must outlive
-it. The issuing database must outlive the batch. Using a batch with another
-database must trigger an assertion, even if the schemas are identical.
-Execution and binding invocation check this before calling the system.
-Flush checks the entire span before consuming any batch.
+A changeset borrows the accumulator and database state for the invocation.
+Do not retain it or its copies after the call.
 
-**Open policy.** Which moves are supported, how they affect outstanding
-borrows and whether a changeset may outlive its invocation remain undecided.
-A batch must never be reassociated with another database while borrowed.
+The issuing database must outlive the batch. The factory requires a database
+lvalue to prevent issuing a batch from a temporary. Using a batch with a
+different database must trigger an assertion, even if the schemas are
+identical. Execution and binding invocation check this before calling the
+system. Flush checks the entire span before consuming any batch.
+
+Move construction transfers pending changes to a new batch for the same
+database. The source is then empty and reusable with that database. Batches
+cannot be copied or assigned. An ordered collection such as
+`std::vector<ant::batch>` can grow by moving its elements.
+
+Callers must finish each execution, binding invocation or flush before
+reusing, moving or destroying the batch. This includes moves caused by
+container reallocation. Ant does not track outstanding borrows.
 
 ## Coalescing
 
