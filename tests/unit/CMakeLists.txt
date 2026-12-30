@@ -16,6 +16,7 @@ ant_add_unit_tests(ant_unit
   src/detail/changeset/change_executor_tests.cpp
   src/detail/changeset/lifecycle_registry_tests.cpp
   src/detail/core/dynamic_bitset_tests.cpp
+  src/detail/core/type_indexer_tests.cpp
   src/detail/store/catalog_tests.cpp
   src/detail/store/scene_backend_tests.cpp
   src/detail/store/entity_registry_tests.cpp
