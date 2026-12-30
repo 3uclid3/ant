@@ -40,7 +40,7 @@ some invalid uses, but callers must not rely on that diagnosis.
 ## Representation and integrity
 
 Each link is represented on both participating entities by internal
-`detail::rel_member` components. `rel_traits` selects one of two membership
+`detail::relation_member` components. `relation_traits` selects one of two membership
 representations from the opposite endpoint's cardinality: a single related
 entity for `one`, or a collection of related entities for `many`. In the
 parenthood example, each parent stores a collection of children, while each
@@ -52,7 +52,7 @@ most one link of a given relationship type between the same pair of entities.
 Repeating that link is idempotent.
 
 Relationship membership is implementation detail. Applications must not name,
-query, attach, detach, or otherwise access `detail::rel_member` directly.
+query, attach, detach, or otherwise access `detail::relation_member` directly.
 Relationships are mutated through `link` and `unlink` and observed through
 query joins.
 

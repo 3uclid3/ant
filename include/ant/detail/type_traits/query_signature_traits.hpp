@@ -3,7 +3,7 @@
 #include <type_traits>
 
 #include <ant/detail/type_traits/signature_traits.hpp>
-#include <ant/rel_traits.hpp>
+#include <ant/relation_traits.hpp>
 #include <ant/signature/query_signature.hpp>
 #include <ant/type_list.hpp>
 
@@ -29,8 +29,8 @@ template<typename T>
 struct is_join : std::false_type
 {};
 
-template<typename Rel, typename Role, typename... Parameters>
-struct is_join<join<Rel, Role, Parameters...>> : std::true_type
+template<typename Relation, typename Role, typename... Parameters>
+struct is_join<join<Relation, Role, Parameters...>> : std::true_type
 {};
 
 // Flatten joins in depth-first order, preserving each complete join type.
@@ -40,10 +40,10 @@ struct flatten_join
     using type = type_list<>;
 };
 
-template<typename Rel, typename Role, typename... Parameters>
-struct flatten_join<join<Rel, Role, Parameters...>>
+template<typename Relation, typename Role, typename... Parameters>
+struct flatten_join<join<Relation, Role, Parameters...>>
 {
-    using type = type_list_fold_concat_t<type_list<join<Rel, Role, Parameters...>>, typename flatten_join<Parameters>::type...>;
+    using type = type_list_fold_concat_t<type_list<join<Relation, Role, Parameters...>>, typename flatten_join<Parameters>::type...>;
 };
 
 template<typename Joins>
@@ -70,16 +70,16 @@ template<typename T>
 struct is_required<exclude<T>> : std::false_type
 {};
 
-template<typename Rel, typename Role, typename... Parameters>
-struct is_required<join<Rel, Role, Parameters...>> : std::false_type
+template<typename Relation, typename Role, typename... Parameters>
+struct is_required<join<Relation, Role, Parameters...>> : std::false_type
 {};
 
 template<typename T>
 struct is_optional<exclude<T>> : std::false_type
 {};
 
-template<typename Rel, typename Role, typename... Parameters>
-struct is_optional<join<Rel, Role, Parameters...>> : std::false_type
+template<typename Relation, typename Role, typename... Parameters>
+struct is_optional<join<Relation, Role, Parameters...>> : std::false_type
 {};
 
 template<typename T>
@@ -104,58 +104,58 @@ static constexpr bool has_unique_component_types_v =
 template<typename Joined>
 struct remove_joined_parameters;
 
-template<typename Rel, typename Role, typename... Parameters>
-struct remove_joined_parameters<join<Rel, Role, Parameters...>>
+template<typename Relation, typename Role, typename... Parameters>
+struct remove_joined_parameters<join<Relation, Role, Parameters...>>
 {
-    using type = type_list<Rel, Role>;
+    using type = type_list<Relation, Role>;
 };
 
 template<typename Joins>
-static constexpr bool has_unique_joined_rels_v =
+static constexpr bool has_unique_joined_relations_v =
     type_list_size_v<Joins> == type_list_size_v<type_list_unique_t<type_list_transform_t<remove_joined_parameters, Joins>>>;
 
 // Match the key while preserving the complete join, including its parameters.
-template<typename Join, typename Rel, typename Role>
-struct is_join_rel : std::false_type
+template<typename Join, typename Relation, typename Role>
+struct is_join_relation : std::false_type
 {};
 
-template<typename Rel, typename Role, typename... Parameters>
-struct is_join_rel<join<Rel, Role, Parameters...>, Rel, Role> : std::true_type
+template<typename Relation, typename Role, typename... Parameters>
+struct is_join_relation<join<Relation, Role, Parameters...>, Relation, Role> : std::true_type
 {};
 
-template<typename Rel, typename Role>
-struct join_rel_predicate
+template<typename Relation, typename Role>
+struct join_relation_predicate
 {
     template<typename Join>
-    using type = is_join_rel<Join, Rel, Role>;
+    using type = is_join_relation<Join, Relation, Role>;
 };
 
-template<typename Joins, typename Rel, typename Role>
-using join_of = type_list_filter_one_t<join_rel_predicate<Rel, Role>::template type, Joins>;
+template<typename Joins, typename Relation, typename Role>
+using join_of = type_list_filter_one_t<join_relation_predicate<Relation, Role>::template type, Joins>;
 
 // Match direct joins only; preceding siblings contribute their entire subtree.
-template<typename Joins, typename Rel, typename Role, std::size_t Offset = 0>
+template<typename Joins, typename Relation, typename Role, std::size_t Offset = 0>
 struct join_index_of;
 
-template<typename Rel, typename Role, std::size_t Offset>
-struct join_index_of<type_list<>, Rel, Role, Offset> : std::integral_constant<std::size_t, type_list_npos_v>
+template<typename Relation, typename Role, std::size_t Offset>
+struct join_index_of<type_list<>, Relation, Role, Offset> : std::integral_constant<std::size_t, type_list_npos_v>
 {};
 
-template<typename Head, typename... Tail, typename Rel, typename Role, std::size_t Offset>
-struct join_index_of<type_list<Head, Tail...>, Rel, Role, Offset>
-    : std::conditional_t<is_join_rel<Head, Rel, Role>::value,
+template<typename Head, typename... Tail, typename Relation, typename Role, std::size_t Offset>
+struct join_index_of<type_list<Head, Tail...>, Relation, Role, Offset>
+    : std::conditional_t<is_join_relation<Head, Relation, Role>::value,
                          std::integral_constant<std::size_t, Offset>,
-                         join_index_of<type_list<Tail...>, Rel, Role, Offset + type_list_size_v<typename flatten_join<Head>::type>>>
+                         join_index_of<type_list<Tail...>, Relation, Role, Offset + type_list_size_v<typename flatten_join<Head>::type>>>
 {};
 
-template<typename Joins, typename Rel, typename Role>
-inline constexpr std::size_t join_index_of_v = join_index_of<Joins, Rel, Role>::value;
+template<typename Joins, typename Relation, typename Role>
+inline constexpr std::size_t join_index_of_v = join_index_of<Joins, Relation, Role>::value;
 
 template<typename Join>
 struct join_signature;
 
-template<typename Rel, typename Role, typename... Parameters>
-struct join_signature<join<Rel, Role, Parameters...>>
+template<typename Relation, typename Role, typename... Parameters>
+struct join_signature<join<Relation, Role, Parameters...>>
 {
     using type = query_signature<Parameters...>;
 };
@@ -166,10 +166,10 @@ struct join_signature<std::nullptr_t>
     using type = std::nullptr_t;
 };
 
-template<typename Joins, typename Rel, typename Role>
-using join_signature_of = typename join_signature<join_of<Joins, Rel, Role>>::type;
+template<typename Joins, typename Relation, typename Role>
+using join_signature_of = typename join_signature<join_of<Joins, Relation, Role>>::type;
 
-template<typename Rel, typename Role>
-static constexpr bool is_cardinality_one_v = rel_traits<Rel>::template end<Role>::cardinality == cardinality::one;
+template<typename Relation, typename Role>
+static constexpr bool is_cardinality_one_v = relation_traits<Relation>::template end<Role>::cardinality == cardinality::one;
 
 } // namespace ant::detail

@@ -127,11 +127,11 @@ TEST_CASE("change_accumulator::emplace_link: rejects self-links in both role ord
     auto [storage, entities] = scene_store<relationships>{};
     change_accumulator changes{storage.schema};
 
-    auto check = [&]<typename Rel>() {
-        using first = typename Rel::first_role;
-        using second = typename Rel::second_role;
-        testing::expect_assert([&] { changes.emplace_link<Rel, first, second>(entities.target, entities.target); }, "first != second");
-        testing::expect_assert([&] { changes.emplace_link<Rel, second, first>(entities.target, entities.target); }, "first != second");
+    auto check = [&]<typename Relation>() {
+        using first = typename Relation::first_role;
+        using second = typename Relation::second_role;
+        testing::expect_assert([&] { changes.emplace_link<Relation, first, second>(entities.target, entities.target); }, "first != second");
+        testing::expect_assert([&] { changes.emplace_link<Relation, second, first>(entities.target, entities.target); }, "first != second");
         CHECK(changes.empty());
     };
 

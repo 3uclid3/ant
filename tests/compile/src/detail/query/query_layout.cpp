@@ -13,7 +13,7 @@ struct relation : rel<one<first>, many<second>>
 using testing::component;
 using mixed = query_signature<const component<0>*, exclude<component<1>, component<5>>, join<relation, second>, const component<2>, component<3>*, component<4>>;
 static_assert(std::is_same_v<query_layout_ordered_types_t<mixed>,
-                             type_list<component<2>, component<4>, component<0>, component<3>, rel_member<relation, first>>>);
+                             type_list<component<2>, component<4>, component<0>, component<3>, relation_member<relation, first>>>);
 
 using leaf = join<relation, second, int>;
 using branch = join<relation, first, int, leaf>;

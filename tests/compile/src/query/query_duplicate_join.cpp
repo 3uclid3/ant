@@ -1,4 +1,4 @@
-// expected-error: duplicate rel[+]role pair
+// expected-error: duplicate relation[+]role pair
 
 #include <ant/database.hpp>
 

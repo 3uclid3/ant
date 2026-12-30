@@ -6,7 +6,7 @@
 
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 
 #include "coalescer_fixture.hpp"
 #include "testing/expect_assert.hpp"
@@ -39,8 +39,8 @@ using assigned_fixture = assignment_fixture<R"(
     link assignment a b
 )">;
 
-using driver_member = rel_member<assignment, driver>;
-using vehicle_member = rel_member<assignment, vehicle>;
+using driver_member = relation_member<assignment, driver>;
+using vehicle_member = relation_member<assignment, vehicle>;
 
 auto check_assignment(const auto& ctx, coalesced_changes& changes) -> void;
 
@@ -66,8 +66,8 @@ auto check_assignment(const auto& ctx, coalesced_changes& changes) -> void
         CHECK_EQ(member.related, partner);
     };
 
-    check_member(ctx.entities.first, ctx.entities.second, rel_member<assignment, driver>{});
-    check_member(ctx.entities.second, ctx.entities.first, rel_member<assignment, vehicle>{});
+    check_member(ctx.entities.first, ctx.entities.second, relation_member<assignment, driver>{});
+    check_member(ctx.entities.second, ctx.entities.first, relation_member<assignment, vehicle>{});
 }
 
 TEST_CASE_FIXTURE(one_to_one_fixture, "change_coalescer::coalesce: linking two fresh entities constructs reciprocal one-to-one memberships")
@@ -188,7 +188,7 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one repl
     const auto& update = changes.relation_one_end_changes.front();
     CHECK_EQ(update.owner, entities.a);
     CHECK_EQ(update.partner, entities.second);
-    CHECK_EQ(update.rel_member, component_index_of<driver_member>());
+    CHECK_EQ(update.relation_member, component_index_of<driver_member>());
     REQUIRE_EQ(changes.entities.size(), 2);
     const auto old = std::ranges::find(changes.entities, entities.b, &coalesced_entity_change::entity);
     REQUIRE_NE(old, changes.entities.end());
@@ -206,7 +206,7 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one repl
     const auto& update = changes.relation_one_end_changes.front();
     CHECK_EQ(update.owner, entities.b);
     CHECK_EQ(update.partner, entities.second);
-    CHECK_EQ(update.rel_member, component_index_of<vehicle_member>());
+    CHECK_EQ(update.relation_member, component_index_of<vehicle_member>());
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(construct_member<driver_member>(storage.schema, changes, entities.second).related, entities.b);
 }

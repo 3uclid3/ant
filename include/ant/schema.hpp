@@ -5,14 +5,15 @@
 #include <ant/component/component_bitset.hpp>
 #include <ant/component/component_index.hpp>
 #include <ant/component/component_meta.hpp>
+#include <ant/concepts.hpp>
 #include <ant/detail/component/component_meta.hpp>
 #include <ant/detail/core/containers.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 #include <ant/detail/relation/relation_meta.hpp>
 #include <ant/rel.hpp>
-#include <ant/rel_traits.hpp>
 #include <ant/relation/relation_index.hpp>
 #include <ant/relation/relation_meta.hpp>
+#include <ant/relation_traits.hpp>
 
 namespace ant {
 
@@ -42,11 +43,10 @@ public:
         template<typename T>
         auto define() -> builder&;
 
-        template<detail::component_type T>
+        template<component T>
         auto define_component(const component_options& options) -> builder&;
 
-        template<typename T>
-        requires(detail::is_rel_v<T>)
+        template<relation T>
         auto define_relation(const relation_options& options) -> builder&;
 
         auto build() -> schema;
@@ -70,7 +70,7 @@ public:
     [[nodiscard]] auto is_defined() const noexcept -> bool;
 
     template<typename T>
-    [[nodiscard]] auto meta_of() const noexcept -> std::conditional_t<detail::is_rel_v<T>, const relation_meta&, const component_meta&>;
+    [[nodiscard]] auto meta_of() const noexcept -> std::conditional_t<relation<T>, const relation_meta&, const component_meta&>;
 
     [[nodiscard]] auto is_component_defined(component_index index) const noexcept -> bool;
     [[nodiscard]] auto is_relation_defined(relation_index index) const noexcept -> bool;
@@ -78,8 +78,8 @@ public:
     [[nodiscard]] auto component_meta_of(component_index index) const noexcept -> const component_meta&;
     [[nodiscard]] auto relation_meta_of(relation_index index) const noexcept -> const relation_meta&;
 
-    [[nodiscard]] auto rel_member_component_bitset() const noexcept -> const component_bitset&;
-    [[nodiscard]] auto rel_member_relation(component_index member) const noexcept -> const relation_meta&;
+    [[nodiscard]] auto relation_member_component_bitset() const noexcept -> const component_bitset&;
+    [[nodiscard]] auto relation_from_member(component_index member) const noexcept -> const relation_meta&;
 
     [[nodiscard]] auto component_empty() const noexcept -> bool;
     [[nodiscard]] auto component_count() const noexcept -> component_index;
@@ -96,8 +96,8 @@ private:
     detail::vector<component_meta> _component_dense;
     detail::vector<component_meta*> _component_sparse;
 
-    component_bitset _rel_member_components;
-    detail::unordered_map<component_index, relation_index> _rel_member_relations;
+    component_bitset _relation_member_components;
+    detail::unordered_map<component_index, relation_index> _relations_by_member;
 
     detail::vector<relation_meta> _relation_dense;
     detail::vector<relation_meta*> _relation_sparse;
@@ -106,7 +106,7 @@ private:
 template<typename T>
 auto schema::builder::define() -> builder&
 {
-    if constexpr (detail::is_rel_v<T>)
+    if constexpr (relation<T>)
     {
         static constexpr relation_options default_options{};
         return define_relation<T>(default_options);
@@ -118,19 +118,18 @@ auto schema::builder::define() -> builder&
     }
 }
 
-template<detail::component_type T>
+template<component T>
 auto schema::builder::define_component(const component_options& options) -> builder&
 {
     define_impl(options, detail::make_component_meta<T>());
     return *this;
 }
 
-template<typename T>
-requires(detail::is_rel_v<T>)
+template<relation T>
 auto schema::builder::define_relation(const relation_options& options) -> builder&
 {
-    define<detail::rel_member<T, typename rel_traits<T>::first::role>>();
-    define<detail::rel_member<T, typename rel_traits<T>::second::role>>();
+    define<detail::relation_member<T, typename relation_traits<T>::first::role>>();
+    define<detail::relation_member<T, typename relation_traits<T>::second::role>>();
 
     define_impl(options, detail::make_relation_meta<T>());
 
@@ -140,7 +139,7 @@ auto schema::builder::define_relation(const relation_options& options) -> builde
 template<typename T>
 auto schema::is_defined() const noexcept -> bool
 {
-    if constexpr (detail::is_rel_v<T>)
+    if constexpr (relation<T>)
     {
         return is_relation_defined(relation_index_of<T>());
     }
@@ -151,9 +150,9 @@ auto schema::is_defined() const noexcept -> bool
 }
 
 template<typename T>
-auto schema::meta_of() const noexcept -> std::conditional_t<detail::is_rel_v<T>, const relation_meta&, const component_meta&>
+auto schema::meta_of() const noexcept -> std::conditional_t<relation<T>, const relation_meta&, const component_meta&>
 {
-    if constexpr (detail::is_rel_v<T>)
+    if constexpr (relation<T>)
     {
         return relation_meta_of(relation_index_of<T>());
     }

@@ -15,20 +15,20 @@ struct relation_end_meta
 
     vtable_type vtable;
     ant::cardinality cardinality;
-    component_index rel_member;
+    component_index relation_member;
 };
 
 struct relation_meta
 {
     constexpr auto end(relation_end end) const noexcept -> const relation_end_meta&;
     constexpr auto end(relation_end end) noexcept -> relation_end_meta&;
-    constexpr auto end_from_rel_member(component_index index) const noexcept -> const relation_end_meta&;
-    constexpr auto end_from_rel_member(component_index index) noexcept -> relation_end_meta&;
+    constexpr auto end_from_relation_member(component_index index) const noexcept -> const relation_end_meta&;
+    constexpr auto end_from_relation_member(component_index index) noexcept -> relation_end_meta&;
 
     constexpr auto opposite_end(relation_end end) const noexcept -> const relation_end_meta&;
     constexpr auto opposite_end(relation_end end) noexcept -> relation_end_meta&;
-    constexpr auto opposite_end_from_rel_member(component_index index) const noexcept -> const relation_end_meta&;
-    constexpr auto opposite_end_from_rel_member(component_index index) noexcept -> relation_end_meta&;
+    constexpr auto opposite_end_from_relation_member(component_index index) const noexcept -> const relation_end_meta&;
+    constexpr auto opposite_end_from_relation_member(component_index index) noexcept -> relation_end_meta&;
 
     relation_index index{0};
     relation_end_meta first;
@@ -48,14 +48,14 @@ constexpr auto relation_meta::end(relation_end end) noexcept -> relation_end_met
     return end == relation_end::first ? first : second;
 }
 
-constexpr auto relation_meta::end_from_rel_member(component_index index) const noexcept -> const relation_end_meta&
+constexpr auto relation_meta::end_from_relation_member(component_index index) const noexcept -> const relation_end_meta&
 {
-    return index == first.rel_member ? first : second;
+    return index == first.relation_member ? first : second;
 }
 
-constexpr auto relation_meta::end_from_rel_member(component_index index) noexcept -> relation_end_meta&
+constexpr auto relation_meta::end_from_relation_member(component_index index) noexcept -> relation_end_meta&
 {
-    return index == first.rel_member ? first : second;
+    return index == first.relation_member ? first : second;
 }
 
 constexpr auto relation_meta::opposite_end(relation_end end) const noexcept -> const relation_end_meta&
@@ -68,14 +68,14 @@ constexpr auto relation_meta::opposite_end(relation_end end) noexcept -> relatio
     return end == relation_end::first ? second : first;
 }
 
-constexpr auto relation_meta::opposite_end_from_rel_member(component_index index) const noexcept -> const relation_end_meta&
+constexpr auto relation_meta::opposite_end_from_relation_member(component_index index) const noexcept -> const relation_end_meta&
 {
-    return index == first.rel_member ? second : first;
+    return index == first.relation_member ? second : first;
 }
 
-constexpr auto relation_meta::opposite_end_from_rel_member(component_index index) noexcept -> relation_end_meta&
+constexpr auto relation_meta::opposite_end_from_relation_member(component_index index) noexcept -> relation_end_meta&
 {
-    return index == first.rel_member ? second : first;
+    return index == first.relation_member ? second : first;
 }
 
 } // namespace ant

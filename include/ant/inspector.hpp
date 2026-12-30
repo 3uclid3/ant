@@ -1,5 +1,6 @@
 #pragma once
 
+#include <ant/concepts.hpp>
 #include <ant/detail/store/store.hpp>
 
 namespace ant {
@@ -13,19 +14,19 @@ public:
     [[nodiscard]] auto schema() const noexcept -> const ant::schema&;
 
 public:
-    template<detail::component_type T>
+    template<component T>
     [[nodiscard]] auto has_env() const noexcept -> bool;
 
-    template<detail::component_type T>
+    template<component T>
     [[nodiscard]] auto get_env() const noexcept -> const T*;
 
 public:
     [[nodiscard]] auto contains(entity e) const noexcept -> bool;
 
-    template<detail::component_type T>
+    template<component T>
     [[nodiscard]] auto has(entity e) const noexcept -> bool;
 
-    template<detail::component_type T>
+    template<component T>
     [[nodiscard]] auto get(entity e) const noexcept -> const T*;
 
 private:
@@ -41,13 +42,13 @@ inline auto inspector::schema() const noexcept -> const ant::schema&
     return _store.schema;
 }
 
-template<detail::component_type T>
+template<component T>
 auto inspector::has_env() const noexcept -> bool
 {
     return _store.envs.has<T>();
 }
 
-template<detail::component_type T>
+template<component T>
 auto inspector::get_env() const noexcept -> const T*
 {
     return _store.envs.get<T>();
@@ -58,7 +59,7 @@ inline auto inspector::contains(entity e) const noexcept -> bool
     return _store.entities.contains(e);
 }
 
-template<detail::component_type T>
+template<component T>
 auto inspector::has(entity e) const noexcept -> bool
 {
     const auto location = _store.entities.locate(e);
@@ -71,7 +72,7 @@ auto inspector::has(entity e) const noexcept -> bool
     return table.components().test(component_index_of<T>());
 }
 
-template<detail::component_type T>
+template<component T>
 auto inspector::get(entity e) const noexcept -> const T*
 {
     const auto location = _store.entities.locate(e);

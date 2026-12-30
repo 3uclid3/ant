@@ -3,7 +3,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 
 #include "testing/scene_store.hpp"
 
@@ -109,8 +109,8 @@ TEST_CASE("matches_query: requires every sibling join to match")
     // Both memberships already exist, so the cursor and layout remain valid.
     const auto parent_location = storage.entities.locate(entities.matching_parent);
     const auto root_location = storage.entities.locate(entities.root);
-    storage.catalog.at(parent_location.table).at<rel_member<many_to_many, parent>>(parent_location.row).related.push_back(entities.root);
-    storage.catalog.at(root_location.table).at<rel_member<many_to_many, child>>(root_location.row).related.push_back(entities.matching_parent);
+    storage.catalog.at(parent_location.table).at<relation_member<many_to_many, parent>>(parent_location.row).related.push_back(entities.root);
+    storage.catalog.at(root_location.table).at<relation_member<many_to_many, child>>(root_location.row).related.push_back(entities.matching_parent);
 
     CHECK(matches_query(cursor, layout.view()));
 }

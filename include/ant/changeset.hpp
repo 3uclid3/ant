@@ -6,7 +6,7 @@
 #include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/store/entity_registry.hpp>
 #include <ant/entity.hpp>
-#include <ant/rel_traits.hpp>
+#include <ant/relation_traits.hpp>
 #include <ant/signature/changeset_signature_traits.hpp>
 
 namespace ant {
@@ -35,22 +35,22 @@ public:
     auto detach(entity e) -> void
     requires(signature_traits::template can_detach<Component>);
 
-    template<typename Rel, typename FirstRole, typename SecondRole>
+    template<typename Relation, typename FirstRole, typename SecondRole>
     auto link(entity first, entity second) -> void
-    requires(signature_traits::template can_link<Rel> && detail::relation_role_pair<Rel, FirstRole, SecondRole>);
+    requires(signature_traits::template can_link<Relation> && detail::relation_role_pair<Relation, FirstRole, SecondRole>);
 
-    template<typename Rel, typename FirstRole, typename SecondRole>
+    template<typename Relation, typename FirstRole, typename SecondRole>
     auto link(entity, entity) -> void
-    requires(signature_traits::template can_link<Rel> && !detail::relation_role_pair<Rel, FirstRole, SecondRole>)
+    requires(signature_traits::template can_link<Relation> && !detail::relation_role_pair<Relation, FirstRole, SecondRole>)
     = delete ("expected both distinct roles of the relationship");
 
-    template<typename Rel, typename FirstRole, typename SecondRole>
+    template<typename Relation, typename FirstRole, typename SecondRole>
     auto unlink(entity first, entity second) -> void
-    requires(signature_traits::template can_unlink<Rel> && detail::relation_role_pair<Rel, FirstRole, SecondRole>);
+    requires(signature_traits::template can_unlink<Relation> && detail::relation_role_pair<Relation, FirstRole, SecondRole>);
 
-    template<typename Rel, typename FirstRole, typename SecondRole>
+    template<typename Relation, typename FirstRole, typename SecondRole>
     auto unlink(entity, entity) -> void
-    requires(signature_traits::template can_unlink<Rel> && !detail::relation_role_pair<Rel, FirstRole, SecondRole>)
+    requires(signature_traits::template can_unlink<Relation> && !detail::relation_role_pair<Relation, FirstRole, SecondRole>)
     = delete ("expected both distinct roles of the relationship");
 
     template<typename Component, typename... Args>
@@ -103,19 +103,19 @@ requires(signature_traits::template can_detach<Component>)
 }
 
 template<typename Signature>
-template<typename Rel, typename FirstRole, typename SecondRole>
+template<typename Relation, typename FirstRole, typename SecondRole>
 auto changeset<Signature>::link(entity first, entity second) -> void
-requires(signature_traits::template can_link<Rel> && detail::relation_role_pair<Rel, FirstRole, SecondRole>)
+requires(signature_traits::template can_link<Relation> && detail::relation_role_pair<Relation, FirstRole, SecondRole>)
 {
-    _accumulator->emplace_link<Rel, FirstRole, SecondRole>(first, second);
+    _accumulator->emplace_link<Relation, FirstRole, SecondRole>(first, second);
 }
 
 template<typename Signature>
-template<typename Rel, typename FirstRole, typename SecondRole>
+template<typename Relation, typename FirstRole, typename SecondRole>
 auto changeset<Signature>::unlink(entity first, entity second) -> void
-requires(signature_traits::template can_unlink<Rel> && detail::relation_role_pair<Rel, FirstRole, SecondRole>)
+requires(signature_traits::template can_unlink<Relation> && detail::relation_role_pair<Relation, FirstRole, SecondRole>)
 {
-    _accumulator->emplace_unlink<Rel, FirstRole, SecondRole>(first, second);
+    _accumulator->emplace_unlink<Relation, FirstRole, SecondRole>(first, second);
 }
 
 template<typename Signature>

@@ -44,7 +44,7 @@ struct changeset_signature_traits<changeset_signature<Parameters...>>
     template<typename T>
     static constexpr bool can_unset_env = type_list_contains_v<T, unset_env>;
 
-    static_assert(std::is_same_v<link, type_list_filter_t<detail::is_rel, link>> && std::is_same_v<unlink, type_list_filter_t<detail::is_rel, unlink>>,
+    static_assert(std::is_same_v<link, type_list_filter_t<detail::is_relation, link>> && std::is_same_v<unlink, type_list_filter_t<detail::is_relation, unlink>>,
                   "changeset_signature_traits: link and unlink require relationship types");
     static_assert(detail::is_component_list_v<type_list_concat_t<attach, detach, set_env, unset_env>>,
                   "changeset_signature_traits: a relationship cannot be used as a component, use link or unlink instead");

@@ -29,6 +29,7 @@ target_sources(ant
       include/ant/changeset.hpp
       include/ant/changeset_fwd.hpp
       include/ant/component.hpp
+      include/ant/concepts.hpp
       include/ant/database.hpp
       include/ant/entity.hpp
       include/ant/env.hpp
@@ -38,7 +39,7 @@ target_sources(ant
       include/ant/query.hpp
       include/ant/query_fwd.hpp
       include/ant/rel.hpp
-      include/ant/rel_traits.hpp
+      include/ant/relation_traits.hpp
       include/ant/schema.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
@@ -67,7 +68,7 @@ target_sources(ant
       include/ant/detail/core/containers.hpp
       include/ant/detail/core/dynamic_bitset.hpp
       include/ant/detail/core/memory.hpp
-      include/ant/detail/relation/rel_member.hpp
+      include/ant/detail/relation/relation_member.hpp
       include/ant/detail/relation/relation_index.hpp
       include/ant/detail/relation/relation_meta.hpp
       include/ant/detail/relation/relation_vtable.hpp
@@ -88,7 +89,7 @@ target_sources(ant
       include/ant/detail/type_traits/changeset_signature_traits.hpp
       include/ant/detail/type_traits/function_traits.hpp
       include/ant/detail/type_traits/query_signature_traits.hpp
-      include/ant/detail/type_traits/rel_traits_impl.hpp
+      include/ant/detail/type_traits/relation_traits_impl.hpp
       include/ant/detail/type_traits/signature_traits.hpp
       include/ant/detail/type_traits/system_traits.hpp
       include/ant/signature/changeset_signature.hpp

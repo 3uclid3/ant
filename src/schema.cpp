@@ -59,7 +59,7 @@ auto schema::builder::build() -> schema
     if (!result._component_dense.empty())
     {
         result._components.resize(result._component_dense.back().index + 1, false);
-        result._rel_member_components.resize(result._component_dense.back().index + 1, false);
+        result._relation_member_components.resize(result._component_dense.back().index + 1, false);
     }
 
     for (const component_meta& component : result._component_dense)
@@ -69,14 +69,14 @@ auto schema::builder::build() -> schema
 
     for (const relation_meta& relation : result._relation_dense)
     {
-        const auto first = relation.first.rel_member;
-        const auto second = relation.second.rel_member;
+        const auto first = relation.first.relation_member;
+        const auto second = relation.second.relation_member;
 
-        result._rel_member_components.set(first);
-        result._rel_member_relations[first] = relation.index;
+        result._relation_member_components.set(first);
+        result._relations_by_member[first] = relation.index;
 
-        result._rel_member_components.set(second);
-        result._rel_member_relations[second] = relation.index;
+        result._relation_member_components.set(second);
+        result._relations_by_member[second] = relation.index;
     }
 
     return result;
@@ -104,15 +104,15 @@ auto schema::relation_meta_of(relation_index index) const noexcept -> const rela
     return *_relation_sparse[static_cast<std::size_t>(index)];
 }
 
-auto schema::rel_member_component_bitset() const noexcept -> const component_bitset&
+auto schema::relation_member_component_bitset() const noexcept -> const component_bitset&
 {
-    return _rel_member_components;
+    return _relation_member_components;
 }
 
-auto schema::rel_member_relation(component_index member) const noexcept -> const relation_meta&
+auto schema::relation_from_member(component_index member) const noexcept -> const relation_meta&
 {
-    ANT_ASSERT(_rel_member_components.test(member), "Expected a relation member");
-    const relation_index index = _rel_member_relations.at(member);
+    ANT_ASSERT(_relation_member_components.test(member), "Expected a relation member");
+    const relation_index index = _relations_by_member.at(member);
     return relation_meta_of(index);
 }
 
