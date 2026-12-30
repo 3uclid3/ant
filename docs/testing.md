@@ -251,13 +251,14 @@ flushes visible in the test body.
 #### Core test fixtures
 
 The [storage backend](../tests/unit/src/testing/scene_backend.hpp)
-belongs to core unit tests. It validates the schema and link cardinalities
+is shared by core and reflection unit tests through the `ant_test_scene`
+target. It validates the schema and link cardinalities
 before allocating entities. Missing schema types, duplicate links and
 cardinality conflicts throw `ant::testing::scene_error`, derived from
 `std::runtime_error`. Invalid scene syntax still fails at compile time.
 After validation, the backend inserts rows directly into their final tables. Entities without components or links have no table row.
 
-Core tests use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
+Both suites use [`scene_store<Scene>`](../tests/unit/src/testing/scene_store.hpp)
 to own a complete store and the named entity handles. Use
 `auto [storage, entities] = scene_store<family>{};` to access them separately.
 

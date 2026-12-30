@@ -16,16 +16,14 @@ namespace detail { struct component_vtable; }
 class component
 {
 public:
+    explicit component(const detail::component_vtable& vtable) noexcept;
+
     [[nodiscard]] auto index() const noexcept -> component_index;
     [[nodiscard]] auto type() const noexcept -> const reflection::type&;
     [[nodiscard]] auto read(const inspector& inspect, entity e) const noexcept -> std::optional<const_value_ref>;
 
 private:
-    explicit component(const detail::component_vtable& vtable) noexcept;
-
     const detail::component_vtable* _vtable;
-
-    friend class schema_extension;
 };
 
 } // namespace ant::reflection

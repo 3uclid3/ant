@@ -1,8 +1,13 @@
-ant_add_unit_tests(ant_unit
-  src/testing/expect_assert.hpp
+add_library(ant_test_scene STATIC
   src/testing/scene_backend.cpp
   src/testing/scene_backend.hpp
   src/testing/scene_store.hpp
+)
+target_include_directories(ant_test_scene PUBLIC src)
+target_link_libraries(ant_test_scene PUBLIC ant::testing PRIVATE ant_warnings)
+
+ant_add_unit_tests(ant_unit
+  src/testing/expect_assert.hpp
   src/main.cpp
   src/changeset/change_accumulator_tests.cpp
   src/component/component_meta_tests.cpp
@@ -37,4 +42,4 @@ ant_add_unit_tests(ant_unit
   src/schema_tests.cpp
   src/type_indexer_tests.cpp
 )
-target_include_directories(ant_unit PRIVATE src)
+target_link_libraries(ant_unit PRIVATE ant_test_scene)

@@ -4,6 +4,10 @@
 
 namespace ant::reflection {
 
+relation::relation(const detail::relation_vtable& vtable) noexcept
+    : _vtable(&vtable)
+{}
+
 auto relation::index() const noexcept -> relation_index
 {
     return _vtable->index;
@@ -27,9 +31,5 @@ auto relation::read(const inspector& inspect, entity e, relation_end role) const
     }
     return _vtable->end(role).read(inspect, e);
 }
-
-relation::relation(const detail::relation_vtable& vtable) noexcept
-    : _vtable(&vtable)
-{}
 
 } // namespace ant::reflection

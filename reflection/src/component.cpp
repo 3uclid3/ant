@@ -4,6 +4,10 @@
 
 namespace ant::reflection {
 
+component::component(const detail::component_vtable& vtable) noexcept
+    : _vtable(&vtable)
+{}
+
 auto component::index() const noexcept -> component_index
 {
     return _vtable->index;
@@ -22,9 +26,5 @@ auto component::read(const inspector& inspect, entity e) const noexcept -> std::
     }
     return _vtable->read(inspect, e);
 }
-
-component::component(const detail::component_vtable& vtable) noexcept
-    : _vtable(&vtable)
-{}
 
 } // namespace ant::reflection

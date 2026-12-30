@@ -309,6 +309,9 @@ Reacquire descriptor spans after adding definitions.
   `second` as the selected entity's role to `read(inspect, selected, role)`
   to get a span of entities on the opposite end.
 
+You can also construct either descriptor directly from its internal vtable.
+The descriptor borrows the vtable, which must outlive it.
+
 `types.visit_relations(inspect, selected, visitor)` visits each populated
 role on the selected entity. Internal memberships stay out of the component list.
 
