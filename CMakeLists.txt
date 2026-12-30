@@ -24,8 +24,8 @@ target_sources(ant
       include
     FILES
       include/ant/assert.hpp
+      include/ant/batch.hpp
       include/ant/binding.hpp
-      include/ant/change_accumulator.hpp
       include/ant/changeset.hpp
       include/ant/changeset_fwd.hpp
       include/ant/component.hpp
@@ -52,7 +52,7 @@ target_sources(ant
       include/ant/relation/relation_meta.hpp
       include/ant/relation/relation_name.hpp
       include/ant/detail/changeset/change.hpp
-      include/ant/detail/changeset/change_accumulator_consumer.hpp
+      include/ant/detail/changeset/change_accumulator.hpp
       include/ant/detail/changeset/change_coalescer.hpp
       include/ant/detail/changeset/change_executor.hpp
       include/ant/detail/changeset/coalesced_change.hpp
@@ -100,8 +100,7 @@ target_sources(ant
       include/ant/signature/query_signature.hpp
       include/ant/signature/query_signature_traits.hpp
   PRIVATE
-    src/changeset/change_accumulator.cpp
-    src/detail/changeset/change_accumulator_consumer.cpp
+    src/detail/changeset/change_accumulator.cpp
     src/detail/changeset/change_coalescer.cpp
     src/detail/changeset/change_executor.cpp
     src/detail/changeset/lifecycle_registry.cpp
@@ -116,6 +115,7 @@ target_sources(ant
     src/detail/store/table_column.cpp
     src/detail/query/compiled_query.cpp
     src/detail/query/query_cursor.cpp
+    src/batch.cpp
     src/database.cpp
     src/schema.cpp
 )

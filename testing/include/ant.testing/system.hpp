@@ -120,9 +120,9 @@ auto system_fixture::execute() -> void
 template<typename T>
 auto system_fixture::execute(T&& system) -> void
 {
-    change_accumulator accumulator{_database.schema()};
-    _database.bind(std::forward<T>(system)).invoke(accumulator);
-    _database.flush(std::span{&accumulator, 1});
+    batch changes{_database.schema()};
+    _database.bind(std::forward<T>(system)).invoke(changes);
+    _database.flush(std::span{&changes, 1});
 }
 
 } // namespace ant::testing

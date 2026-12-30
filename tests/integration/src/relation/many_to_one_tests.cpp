@@ -30,7 +30,7 @@ using companies = query_of<join<employment, worker>>;
 struct employment_fixture
 {
     database db{scene::make_schema()};
-    change_accumulator changes{db.schema()};
+    batch changes{db.schema()};
     const scene::entities entities = scene::setup(testing::database_scene_backend{db});
 
     auto flush() -> void;
@@ -179,19 +179,19 @@ TEST_CASE_FIXTURE(employment_fixture, "many-to-one: destroying a company release
 
 TEST_CASE_FIXTURE(employment_fixture, "many-to-one: span order resolves competing links recorded concurrently")
 {
-    std::array batch{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
+    std::array batches{batch{db.schema()}, batch{db.schema()}};
     auto record = [&](std::size_t index, entity employer) {
         db.execute([&](changeset_of<link<employment>> cs) {
             cs.link<employment, worker, company>(entities.alice, employer);
         },
-                   batch[index]);
+                   batches[index]);
     };
     std::jthread second{record, 1, entities.other};
     std::jthread first{record, 0, entities.office};
     first.join();
     second.join();
 
-    db.flush(batch);
+    db.flush(batches);
     check_staff(entities.office, {entities.alice});
     check_staff(entities.other, {});
 }

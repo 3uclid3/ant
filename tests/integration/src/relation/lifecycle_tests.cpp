@@ -35,7 +35,7 @@ using children = query_of<join<parenthood, parent>>;
 struct lifecycle_fixture
 {
     database db{scene::make_schema()};
-    change_accumulator changes{db.schema()};
+    batch changes{db.schema()};
     const scene::entities entities = scene::setup(testing::database_scene_backend{db});
 
     auto flush() -> void;
@@ -174,12 +174,20 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: detaching an absen
 
 TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: detaching an absent component preserves removal from a retained collection")
 {
-    changes.emplace_link<parenthood, parent, child>(entities.owner, entities.second);
+    db.execute(
+        [&](changeset_of<link<parenthood>> cs) {
+            cs.link<parenthood, parent, child>(entities.owner, entities.second);
+        },
+        changes);
     flush();
 
     db.on_detach<added>([](entity, const added&) { FAIL("unexpected detach"); });
-    changes.emplace_detach<added>(entities.owner);
-    changes.emplace_unlink<parenthood, parent, child>(entities.owner, entities.first);
+    db.execute(
+        [&](changeset_of<detach<added>, unlink<parenthood>> cs) {
+            cs.detach<added>(entities.owner);
+            cs.unlink<parenthood, parent, child>(entities.owner, entities.first);
+        },
+        changes);
     flush();
 
     db.execute([&](parents families, children members) {
@@ -253,7 +261,7 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: callback links bec
         check_link(families, members, entities.owner, entities.first);
     });
 
-    changes.emplace_attach<added>(entities.second);
+    db.execute([&](changeset_of<attach<added>> cs) { cs.attach<added>(entities.second); }, changes);
     flush();
     CHECK_EQ(calls, 1);
     db.execute([&](parents families, children members) {
@@ -264,17 +272,21 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: callback links bec
 
 TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: a collection survives repeated migrations and releases its children on destruction")
 {
-    changes.emplace_link<parenthood, parent, child>(entities.owner, entities.second);
+    db.execute(
+        [&](changeset_of<link<parenthood>> cs) {
+            cs.link<parenthood, parent, child>(entities.owner, entities.second);
+        },
+        changes);
     flush();
     for (int i = 0; i < 8; ++i)
     {
         if (i % 2 == 0)
         {
-            changes.emplace_attach<added>(entities.owner);
+            db.execute([&](changeset_of<attach<added>> cs) { cs.attach<added>(entities.owner); }, changes);
         }
         else
         {
-            changes.emplace_detach<added>(entities.owner);
+            db.execute([&](changeset_of<detach<added>> cs) { cs.detach<added>(entities.owner); }, changes);
         }
         flush();
         CHECK_EQ(db.inspect().has<added>(entities.owner), i % 2 == 0);
@@ -283,7 +295,7 @@ TEST_CASE_FIXTURE(lifecycle_fixture, "relationship lifecycle: a collection survi
             check_link(families, members, entities.owner, entities.second);
         });
     }
-    changes.emplace_destroy(entities.owner);
+    db.execute([&](changeset_of<destroy> cs) { cs.destroy(entities.owner); }, changes);
     flush();
     db.execute([&](children members) {
         CHECK_FALSE(members.row(entities.first).has_value());

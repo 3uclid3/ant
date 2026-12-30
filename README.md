@@ -59,7 +59,7 @@ leaves the dependency graph unchanged.
 
 ### Quick Example
 
-Create a database from a schema, record changes in an accumulator, then
+Create a database from a schema, record changes in a batch, then
 flush them before querying the new entity. The system below updates every
 position that has a velocity. The pointer in the query makes velocity optional.
 
@@ -77,7 +77,7 @@ int main()
     ant::schema::builder schema;
     schema.define<position>().define<velocity>();
     ant::database db{schema.build()};
-    ant::change_accumulator changes{db.schema()};
+    ant::batch changes{db.schema()};
 
     using spawn = ant::changeset_of<ant::create, ant::attach<position, velocity>>;
     db.execute([](spawn cs) {
@@ -123,7 +123,7 @@ int main()
     ant::schema::builder schema;
     schema.define<parenthood>().define<age>();
     ant::database db{schema.build()};
-    ant::change_accumulator changes{db.schema()};
+    ant::batch changes{db.schema()};
 
     using setup = ant::changeset_of<ant::create, ant::attach<age>, ant::link<parenthood>>;
     db.execute([](setup cs) {
@@ -150,6 +150,20 @@ int main()
 Only parents with at least one child carrying `age` match this query.
 The reverse join, `ant::join<parenthood, parent>`, gives each matching
 child a single parent row.
+
+### Migrating from `ant::change_accumulator`
+
+Replace `ant::change_accumulator changes{db.schema()};` with
+`ant::batch changes{db.schema()};`. Include `<ant/batch.hpp>` to name the
+type. Change helper parameters to `ant::batch&` and ordered flush inputs
+to `std::span<ant::batch>`.
+
+Pass the batch to `db.execute(system, changes)` or `binding.invoke(changes)`.
+Move direct `emplace_*` calls into systems with the corresponding typed
+changeset, as in the examples above. Use the batch only with the database
+that owns its schema. Once flush returns, reuse it for the next round of work. See
+[Batches and changesets](docs/architecture/structural-mutation.md#batches-and-changesets)
+for ownership and lifetime rules.
 
 ## Design
 

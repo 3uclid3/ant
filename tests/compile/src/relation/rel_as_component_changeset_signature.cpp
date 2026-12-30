@@ -6,9 +6,9 @@
 
 namespace ant { namespace {
 
-[[maybe_unused]] auto test(database& db, change_accumulator& changes) -> void;
+[[maybe_unused]] auto test(database& db, batch& changes) -> void;
 
-auto test(database& db, change_accumulator& changes) -> void
+auto test(database& db, batch& changes) -> void
 {
     db.execute([](changeset_of<attach<int, parenthood>>) {}, changes);
 }

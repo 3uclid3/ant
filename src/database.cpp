@@ -13,35 +13,33 @@ database::database(ant::schema schema)
 {
 }
 
-auto database::flush(std::span<change_accumulator> accumulators) -> void
+auto database::flush(std::span<batch> batches) -> void
 {
-    // Validate the entire batch before consuming any pending constructors.
-    ANT_ASSERT(std::ranges::all_of(accumulators, [this](const change_accumulator& accumulator) {
-                   return &accumulator.schema() == &schema();
+    ANT_ASSERT(std::ranges::all_of(batches, [this](const batch& changes) {
+                   return &changes.schema() == &schema();
                }),
-               "accumulator belongs to another database");
+               "batch belongs to another database");
 
     detail::change_coalescer coalescer(_store.schema, _store.entities, _store.catalog);
-
-    for (change_accumulator& accumulator : accumulators)
+    for (batch& changes : batches)
     {
-        coalescer.consume(accumulator);
+        coalescer.consume(changes._accumulator);
     }
 
     detail::change_executor executor(_store, _lifecycle);
-    change_accumulator lifecycle_accumulator(_store.schema);
+    batch lifecycle_batch{schema()};
 
     while (true)
     {
         detail::coalesced_changes changes = coalescer.coalesce();
-        executor.execute(changes, lifecycle_accumulator);
+        executor.execute(changes, lifecycle_batch);
 
-        if (lifecycle_accumulator.empty())
+        if (lifecycle_batch._accumulator.empty())
         {
             break;
         }
 
-        coalescer.consume(lifecycle_accumulator);
+        coalescer.consume(lifecycle_batch._accumulator);
     }
 }
 

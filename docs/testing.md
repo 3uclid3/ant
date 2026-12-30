@@ -88,6 +88,9 @@ the build output. To see the matched diagnostic for a passing case, run
 
 ## Writing tests
 
+Reserve standalone compile tests for complex cases such as typed signatures
+and their diagnostics.
+
 ### One behavior per unit test
 
 A unit test should validate one observable behavior or invariant. If a failure
@@ -231,9 +234,10 @@ Setup calls the following operations in order. Entity arguments before
 #### Database setup
 
 Use [`testing::database_scene_backend`](../testing/include/ant.testing/database_scene_backend.hpp)
-to load a scene through the public database API. The backend records entity
-creation, component attachments and links in its own accumulator and flushes
-once before returning the named handles.
+to load a scene through the public database API. The backend creates entity
+identities immediately and records attachments and links through typed
+changesets in its own batch. It flushes once before returning the named
+handles.
 
 ```cpp
 database db{family::make_schema()};
@@ -257,9 +261,9 @@ to own a complete store and the named entity handles. Use
 `auto [storage, entities] = scene_store<family>{};` to access them separately.
 
 The [coalescer fixture](../tests/unit/src/detail/changeset/coalescer_fixture.hpp)
-extends `scene_store<Scene>` with an accumulator and coalescer. Using the
-`family` description above, a core test can start with an existing link
-without invoking the coalescer during setup.
+extends `scene_store<Scene>` with a `detail::change_accumulator` and coalescer.
+With the `family` description above, a core test can start with an existing
+link without invoking the coalescer during setup.
 
 ```cpp
 coalescer_fixture<family> ctx;
@@ -269,7 +273,7 @@ const auto changes = ctx.coalesce();
 ```
 
 `ctx.coalesce()` consumes the fixture accumulator and returns the coalesced
-changes. Use `ctx.coalescer.consume(...)` directly for intermediate batches
+changes. Use `ctx.coalescer.consume(...)` directly for intermediate inputs
 or to control the order of multiple accumulators.
 
 ### System fixture
@@ -277,8 +281,8 @@ or to control the order of multiple accumulators.
 [`testing::system_fixture`](../testing/include/ant.testing/system.hpp) owns a
 database initialized from a supplied schema. It provides helpers to create
 entities, set and retrieve environment values, inspect entity components, and
-execute a system. Entity creation, environment setup, and system execution flush
-their accumulated changes before returning.
+execute a system. Entity creation, environment setup, and system execution
+each construct a batch from the database's schema and flush it before returning.
 
 `get_env<T>()` returns a mutable reference to an existing environment value.
 `get<T>(e)` returns a pointer to the entity's component or `nullptr` if absent.

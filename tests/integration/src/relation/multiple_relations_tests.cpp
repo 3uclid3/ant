@@ -23,9 +23,13 @@ TEST_CASE("relationships: an indirectly derived relation with the same roles can
 {
     database db{schema::builder{}.define<owns>().define<manages>().build()};
     const auto entities = objects::setup(testing::database_scene_backend{db});
-    change_accumulator changes{db.schema()};
-    changes.emplace_link<owns, source, target>(entities.owner, entities.item);
-    changes.emplace_link<manages, source, target>(entities.manager, entities.item);
+    batch changes{db.schema()};
+    db.execute(
+        [&](changeset_of<link<owns, manages>> cs) {
+            cs.link<owns, source, target>(entities.owner, entities.item);
+            cs.link<manages, source, target>(entities.manager, entities.item);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
 
     db.execute([&](owned items, managed tasks) {
@@ -37,7 +41,11 @@ TEST_CASE("relationships: an indirectly derived relation with the same roles can
         CHECK_EQ((task->join<manages, source>().entity()), entities.manager);
     });
 
-    changes.emplace_unlink<owns, source, target>(entities.owner, entities.item);
+    db.execute(
+        [&](changeset_of<unlink<owns>> cs) {
+            cs.unlink<owns, source, target>(entities.owner, entities.item);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
     db.execute([&](owned items, managed tasks) {
         CHECK_FALSE(items.row(entities.item).has_value());
@@ -46,7 +54,11 @@ TEST_CASE("relationships: an indirectly derived relation with the same roles can
         CHECK_EQ((task->join<manages, source>().entity()), entities.manager);
     });
 
-    changes.emplace_unlink<manages, source, target>(entities.manager, entities.item);
+    db.execute(
+        [&](changeset_of<unlink<manages>> cs) {
+            cs.unlink<manages, source, target>(entities.manager, entities.item);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
     db.execute([&](owned items, managed tasks) {
         CHECK_FALSE(items.row(entities.item).has_value());
@@ -73,8 +85,8 @@ TEST_CASE("relationships: destruction releases single and collection memberships
 
     database db{scene::make_schema()};
     const auto entities = scene::setup(testing::database_scene_backend{db});
-    change_accumulator changes{db.schema()};
-    changes.emplace_destroy(entities.person);
+    batch changes{db.schema()};
+    db.execute([&](changeset_of<destroy> cs) { cs.destroy(entities.person); }, changes);
     db.flush(std::span{&changes, 1});
 
     CHECK_FALSE(db.inspect().contains(entities.person));

@@ -11,11 +11,11 @@ namespace ant {
 
 struct relation_end_meta;
 class schema;
-class change_accumulator;
 
 namespace detail {
 
 class catalog;
+class change_accumulator;
 class entity_registry;
 
 class change_coalescer

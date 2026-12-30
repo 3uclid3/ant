@@ -1,13 +1,8 @@
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <doctest/doctest.h>
 
-#include <array>
-
 #include <ant.testing/component.hpp>
-#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/database.hpp>
-#include <ant/detail/changeset/change_accumulator_consumer.hpp>
 
 #include "testing/expect_assert.hpp"
 #include "testing/scene_store.hpp"
@@ -39,7 +34,7 @@ TEST_CASE_FIXTURE(fixture<"entity target">, "change_accumulator::emplace_destroy
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<destroy_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<destroy_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->entity, entities.target);
@@ -51,7 +46,7 @@ TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: emplace a
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<attach_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->entity, entities.target);
@@ -65,7 +60,7 @@ TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: emplace a
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<attach_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->entity, entities.target);
@@ -73,42 +68,19 @@ TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: emplace a
     CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 }
 
-TEST_CASE("change_accumulator::emplace_attach: the first value wins for the same entity and component")
-{
-    using scene = testing::scene<"component 0\nentity target">;
-    using component = testing::component<0>;
-    database db{scene::make_schema()};
-    const auto entities = scene::setup(testing::database_scene_backend{db});
-    std::array changes{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
-
-    changes[0].emplace_attach<component>(entities.target, 12u);
-    SUBCASE("same accumulator")
-    {
-        changes[0].emplace_attach<component>(entities.target, 42u);
-    }
-    SUBCASE("separate accumulators")
-    {
-        changes[1].emplace_attach<component>(entities.target, 42u);
-    }
-    db.flush(changes);
-
-    const auto* value = db.inspect().get<component>(entities.target);
-    REQUIRE_NE(value, nullptr);
-    CHECK_EQ(value->value, 12u);
-}
-
 TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: does not override pending attach change for different entity")
 {
     _accumulator.emplace_attach<testing::component<0>>(entities.target);
     _accumulator.emplace_attach<testing::component<0>>(entities.other, 42u);
 
-    REQUIRE_EQ(_accumulator.size(), 2u);
+    const auto& changes = _accumulator;
+    REQUIRE_EQ(changes.end() - changes.begin(), 2);
 
-    const auto* first = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* first = std::get_if<attach_change>(&changes.begin()[0]);
     REQUIRE(first != nullptr);
     CHECK_EQ(first->entity, entities.target);
 
-    const auto* second = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
+    const auto* second = std::get_if<attach_change>(&changes.begin()[1]);
     REQUIRE(second != nullptr);
     CHECK_EQ(second->entity, entities.other);
 }
@@ -120,11 +92,11 @@ TEST_CASE_FIXTURE(attach_fixture, "change_accumulator::emplace_attach: does not 
 
     REQUIRE_EQ(_accumulator.size(), 2u);
 
-    const auto* first = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* first = std::get_if<attach_change>(&_accumulator.begin()[0]);
     REQUIRE(first != nullptr);
     CHECK_EQ(first->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 
-    const auto* second = std::get_if<attach_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
+    const auto* second = std::get_if<attach_change>(&_accumulator.begin()[1]);
     REQUIRE(second != nullptr);
     CHECK_EQ(second->ctor.meta, &storage.schema.meta_of<testing::component<1>>());
 }
@@ -135,7 +107,7 @@ TEST_CASE_FIXTURE(fixture<"entity target 0">, "change_accumulator::emplace_detac
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<detach_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<detach_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->entity, entities.target);
@@ -176,7 +148,7 @@ TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: emplace set env
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<set_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->ctor.fn, nullptr);
@@ -189,33 +161,11 @@ TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: emplace set env
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<set_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_NE(change->ctor.fn, nullptr);
     CHECK_EQ(change->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
-}
-
-TEST_CASE("change_accumulator::emplace_set: the first value wins for the same environment component")
-{
-    using component = testing::component<0>;
-    database db{testing::scene<"component 0">::make_schema()};
-    std::array changes{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
-
-    changes[0].emplace_set<component>(12u);
-    SUBCASE("same accumulator")
-    {
-        changes[0].emplace_set<component>(42u);
-    }
-    SUBCASE("separate accumulators")
-    {
-        changes[1].emplace_set<component>(42u);
-    }
-    db.flush(changes);
-
-    const auto* value = db.inspect().get_env<component>();
-    REQUIRE_NE(value, nullptr);
-    CHECK_EQ(value->value, 12u);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: does not override pending set change for different component")
@@ -225,11 +175,11 @@ TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_set: does not overri
 
     REQUIRE_EQ(_accumulator.size(), 2u);
 
-    const auto* first = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* first = std::get_if<set_change>(&_accumulator.begin()[0]);
     REQUIRE(first != nullptr);
     CHECK_EQ(first->ctor.meta, &storage.schema.meta_of<testing::component<0>>());
 
-    const auto* second = std::get_if<set_change>(&change_accumulator_consumer::changes(_accumulator)[1]);
+    const auto* second = std::get_if<set_change>(&_accumulator.begin()[1]);
     REQUIRE(second != nullptr);
     CHECK_EQ(second->ctor.meta, &storage.schema.meta_of<testing::component<1>>());
 }
@@ -240,7 +190,7 @@ TEST_CASE_FIXTURE(env_fixture, "change_accumulator::emplace_unset: emplace unset
 
     REQUIRE_EQ(_accumulator.size(), 1u);
 
-    const auto* change = std::get_if<unset_change>(&change_accumulator_consumer::changes(_accumulator)[0]);
+    const auto* change = std::get_if<unset_change>(&_accumulator.begin()[0]);
     REQUIRE(change != nullptr);
 
     CHECK_EQ(change->meta, &storage.schema.meta_of<testing::component<0>>());

@@ -6,7 +6,7 @@
 #include <initializer_list>
 
 #include <ant.testing/scene.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/relation/rel_member.hpp>
 
 #include "coalescer_fixture.hpp"

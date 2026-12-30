@@ -7,7 +7,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/detail/changeset/change_accumulator_consumer.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 
 #include "testing/scene_backend.hpp"
 #include "testing/scene_store.hpp"
@@ -140,7 +140,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the pro
     arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, accumulator);
 
     REQUIRE_EQ(accumulator.size(), 1u);
-    CHECK(std::holds_alternative<set_change>(change_accumulator_consumer::changes(accumulator)[0]));
+    CHECK(std::holds_alternative<set_change>(*accumulator.begin()));
     CHECK_FALSE(storage.envs.has<component1>());
 }
 

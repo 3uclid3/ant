@@ -124,19 +124,18 @@ auto scheduler::execute_impl(schedule_type_id schedule_id) -> void
 
     schedule_node& schedule = _dense_schedules[_sparse_schedules[schedule_id]];
 
+    batch changes{_db.schema()};
     for (stage_node& stage : schedule.stages)
     {
-        change_accumulator accumulator{_db.schema()};
-
         for (system_node* system : stage.ordered_systems)
         {
             if (system->executable.is_ready())
             {
-                system->executable.invoke(accumulator);
+                system->executable.invoke(changes);
             }
         }
 
-        _db.flush(std::span(&accumulator, 1));
+        _db.flush(std::span(&changes, 1));
     }
 }
 

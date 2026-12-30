@@ -27,7 +27,7 @@ template<typename Scene>
 struct assignment_fixture
 {
     database db{Scene::make_schema()};
-    change_accumulator changes{db.schema()};
+    batch changes{db.schema()};
 
     const typename Scene::entities entities = Scene::setup(testing::database_scene_backend{db});
 
@@ -149,8 +149,12 @@ using paired_scene = testing::scene<base_scene + testing::scene_text{R"(
 
 TEST_CASE_FIXTURE(assignment_fixture<paired_scene>, "one-to-one: swapping two assignments updates all four endpoints")
 {
-    changes.emplace_unlink<assignment, driver, vehicle>(entities.person, entities.car);
-    changes.emplace_unlink<assignment, driver, vehicle>(entities.colleague, entities.spare);
+    db.execute(
+        [&](changeset_of<unlink<assignment>> cs) {
+            cs.unlink<assignment, driver, vehicle>(entities.person, entities.car);
+            cs.unlink<assignment, driver, vehicle>(entities.colleague, entities.spare);
+        },
+        changes);
     assign(entities.person, entities.spare);
     assign(entities.colleague, entities.car);
     flush();
@@ -159,13 +163,21 @@ TEST_CASE_FIXTURE(assignment_fixture<paired_scene>, "one-to-one: swapping two as
     check_assigned(entities.colleague, entities.car);
 }
 
-TEST_CASE_FIXTURE(assignment_fixture<scene>, "one-to-one: destroying the winner keeps a competing link rejected across accumulators")
+TEST_CASE_FIXTURE(assignment_fixture<scene>, "one-to-one: destroying the winner keeps a competing link rejected across batches")
 {
-    std::array batch{change_accumulator{db.schema()}, change_accumulator{db.schema()}};
-    batch[0].emplace_link<assignment, driver, vehicle>(entities.person, entities.car);
-    batch[1].emplace_link<assignment, driver, vehicle>(entities.person, entities.spare);
-    batch[1].emplace_destroy(entities.car);
-    db.flush(batch);
+    std::array batches{batch{db.schema()}, batch{db.schema()}};
+    db.execute(
+        [&](changeset_of<link<assignment>> cs) {
+            cs.link<assignment, driver, vehicle>(entities.person, entities.car);
+        },
+        batches[0]);
+    db.execute(
+        [&](changeset_of<link<assignment>, destroy> cs) {
+            cs.link<assignment, driver, vehicle>(entities.person, entities.spare);
+            cs.destroy(entities.car);
+        },
+        batches[1]);
+    db.flush(batches);
 
     CHECK_FALSE(db.inspect().contains(entities.car));
     CHECK(db.inspect().contains(entities.person));

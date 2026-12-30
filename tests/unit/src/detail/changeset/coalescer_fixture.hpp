@@ -6,7 +6,7 @@
 #include <doctest/doctest.h>
 
 #include <ant.testing/scene.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
 #include <ant/detail/relation/rel_member.hpp>
 

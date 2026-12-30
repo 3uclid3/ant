@@ -7,7 +7,8 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/batch.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
 #include <ant/detail/changeset/coalesced_change.hpp>
 #include <ant/detail/changeset/lifecycle_registry.hpp>
@@ -51,6 +52,7 @@ struct fixture : scene_store<testing::scene<Text>>
     catalog& _catalog{this->storage.catalog};
     env_registry& _env_registry{this->storage.envs};
     change_accumulator _accumulator{_schema};
+    batch _lifecycle_batch{_schema};
     change_coalescer _coalescer{_schema, _entity_registry, _catalog};
     lifecycle_registry _lifecycle_registry{this->storage.schema.component_range()};
     change_executor _executor{this->storage, _lifecycle_registry};
@@ -97,7 +99,7 @@ auto fixture<Text>::execute() -> void
 {
     _coalescer.consume(_accumulator);
     coalesced_changes changes = _coalescer.coalesce();
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 }
 
 template<testing::scene_text Text>
@@ -155,6 +157,7 @@ struct relation_fixture : scene_store<testing::scene<relations + Text>>
 
     using scene_store<testing::scene<relations + Text>>::storage;
     change_accumulator accumulator{storage.schema};
+    batch lifecycle_batch{storage.schema};
     lifecycle_registry lifecycle{storage.schema.component_range()};
     change_executor executor{storage, lifecycle};
     coalesced_changes changes;
@@ -333,7 +336,7 @@ TEST_CASE_FIXTURE(single_replacement_fixture, "change_executor::execute: single 
     changes.relation_one_end_changes.push_back({component_index_of<child_member>(), first, b, replace_parent});
     REQUIRE_FALSE(changes.empty());
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_EQ(related<child_member>(first), b);
     CHECK_EQ(related<child_member>(untouched), a);
@@ -360,7 +363,7 @@ TEST_CASE_FIXTURE(collection_replacement_fixture, "change_executor::execute: col
     changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {d, e}, {a, c}, replace_children});
     REQUIRE_FALSE(changes.empty());
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK(std::ranges::is_permutation(related<parent_member>(owner), std::array{b, d, e}));
     CHECK(changes.empty());
@@ -385,7 +388,7 @@ TEST_CASE_FIXTURE(reparenting_fixture, "change_executor::execute: reparenting up
     changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), from, {}, {moving}, replace_children});
     changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), to, {moving}, {}, replace_children});
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_EQ(related<child_member>(moving), to);
     CHECK(std::ranges::equal(related<parent_member>(from), std::array{staying}));
@@ -413,7 +416,7 @@ TEST_CASE_FIXTURE(single_swap_fixture, "change_executor::execute: replacement su
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<child_member>()});
     changes.relation_one_end_changes.push_back({component_index_of<child_member>(), owner, b, replace_parent});
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_FALSE(storage.entities.contains(removed));
     CHECK(storage.catalog.at(storage.entities.locate(owner).table).components().test(component_index_of<testing::component<0>>()));
@@ -446,7 +449,7 @@ TEST_CASE_FIXTURE(collection_swap_fixture, "change_executor::execute: collection
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<parent_member>()});
     changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {a}, {b}, replace_children});
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_FALSE(storage.entities.contains(removed));
     CHECK_NE(storage.entities.locate(owner).table, before.table);
@@ -466,7 +469,7 @@ TEST_CASE("change_executor::execute: large many-to-many removals and reinsertion
     const auto execute = [&] {
         coalescer.consume(ctx.accumulator);
         auto changes = coalescer.coalesce();
-        ctx.executor.execute(changes, ctx.accumulator);
+        ctx.executor.execute(changes, ctx.lifecycle_batch);
     };
     const auto [alice, bob] = ctx.entities;
 
@@ -516,7 +519,7 @@ TEST_CASE_FIXTURE(distinct_relations_fixture, "change_executor::execute: distinc
     changes.relation_one_end_changes.push_back({component_index_of<child_member>(), owner, new_parent, replace_parent});
     changes.relation_one_end_changes.push_back({component_index_of<mentee_member>(), owner, new_mentor, storage.schema.meta_of<mentorship>().second.vtable.replace});
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_EQ(related<child_member>(owner), new_parent);
     CHECK_EQ(related<mentee_member>(owner), new_mentor);
@@ -538,7 +541,7 @@ TEST_CASE_FIXTURE(partner_destruction_fixture, "change_executor::execute: collec
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<child_member>()});
     changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {}, {removed}, replace_children});
 
-    executor.execute(changes, accumulator);
+    executor.execute(changes, lifecycle_batch);
 
     CHECK_FALSE(storage.entities.contains(removed));
     CHECK(std::ranges::equal(related<parent_member>(owner), std::array{staying}));
@@ -814,7 +817,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     REQUIRE_EQ(changes.entities.size(), 2);
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
@@ -836,7 +839,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
     std::ranges::reverse(changes.entities);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
@@ -857,7 +860,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     REQUIRE_EQ(changes.entities.size(), 2);
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
@@ -879,7 +882,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
     std::ranges::reverse(changes.entities);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
@@ -900,7 +903,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     REQUIRE_EQ(changes.entities.size(), 2);
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
@@ -922,7 +925,7 @@ TEST_CASE_FIXTURE(single_component_scenario_fixture, "change_executor::execute: 
     std::ranges::sort(changes.entities, {}, &coalesced_entity_change::entity);
     std::ranges::reverse(changes.entities);
 
-    _executor.execute(changes, _accumulator);
+    _executor.execute(changes, _lifecycle_batch);
 
     REQUIRE(_entity_registry.contains(entities.first));
     REQUIRE(_entity_registry.contains(entities.last));
