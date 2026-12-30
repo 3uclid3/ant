@@ -1,6 +1,7 @@
 #pragma once
 
 #include <span>
+#include <utility>
 
 #include <ant/batch.hpp>
 #include <ant/binding.hpp>
@@ -9,6 +10,7 @@
 #include <ant/detail/core/assert.hpp>
 #include <ant/detail/store/store.hpp>
 #include <ant/detail/system/system_arguments.hpp>
+#include <ant/detail/type_traits/system_traits.hpp>
 #include <ant/env.hpp>
 #include <ant/inspector.hpp>
 #include <ant/query.hpp>
@@ -40,16 +42,18 @@ public:
     auto bind(T&& func) -> binding;
 
     template<typename T>
-    auto execute(T&& func) -> typename detail::function_traits<T>::return_type;
+    requires(!detail::system_traits<T>::has_changeset)
+    auto execute(T&& func) -> detail::system_traits<T>::returns;
 
     template<typename T>
-    auto execute(T&& func, batch& changes) -> detail::function_traits<T>::return_type;
+    requires(detail::system_traits<T>::has_changeset)
+    auto execute(T&& func, batch& changes) -> detail::system_traits<T>::returns;
 
     auto flush(std::span<batch> batches) -> void;
 
 private:
     detail::store _store;
-    detail::lifecycle_registry _lifecycle{_store.schema.component_range()};
+    detail::lifecycle_registry _lifecycle{_store};
 };
 
 inline auto database::schema() const noexcept -> const ant::schema&
@@ -66,14 +70,14 @@ template<detail::component_type Component, typename T>
 auto database::on_attach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
-    _lifecycle.on_attach<Component>(basic_binding<entity, Component&>(_store, std::forward<T>(func)));
+    _lifecycle.on_attach<Component>(std::forward<T>(func));
 }
 
 template<detail::component_type Component, typename T>
 auto database::on_detach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
-    _lifecycle.on_detach<Component>(basic_binding<entity, const Component&>(_store, std::forward<T>(func)));
+    _lifecycle.on_detach<Component>(std::forward<T>(func));
 }
 
 template<typename T>
@@ -83,18 +87,20 @@ auto database::bind(T&& func) -> binding
 }
 
 template<typename T>
-auto database::execute(T&& func) -> typename detail::function_traits<T>::return_type
+requires(!detail::system_traits<T>::has_changeset)
+auto database::execute(T&& func) -> detail::system_traits<T>::returns
 {
-    detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
+    detail::system_arguments_for<T> arguments;
     return arguments.invoke(_store, std::forward<T>(func));
 }
 
 template<typename T>
-auto database::execute(T&& func, batch& changes) -> detail::function_traits<T>::return_type
+requires(detail::system_traits<T>::has_changeset)
+auto database::execute(T&& func, batch& changes) -> detail::system_traits<T>::returns
 {
     ANT_ASSERT(&changes.schema() == &schema(), "batch belongs to another database");
-    detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
-    return arguments.invoke(_store, std::forward<T>(func), changes._accumulator);
+    detail::system_arguments_for<T> arguments;
+    return arguments.invoke(_store, changes._accumulator, std::forward<T>(func));
 }
 
 } // namespace ant

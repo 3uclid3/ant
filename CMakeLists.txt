@@ -85,7 +85,6 @@ target_sources(ant
       include/ant/detail/query/matches_query.hpp
       include/ant/detail/query/query_layout.hpp
       include/ant/detail/system/system_arguments.hpp
-      include/ant/detail/type_traits/binding_traits.hpp
       include/ant/detail/type_traits/changeset_signature_traits.hpp
       include/ant/detail/type_traits/function_traits.hpp
       include/ant/detail/type_traits/query_signature_traits.hpp

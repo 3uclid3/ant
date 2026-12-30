@@ -137,7 +137,7 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the pro
 {
     change_accumulator accumulator{storage.schema};
     system_arguments<type_list<changes>> arguments;
-    arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, accumulator);
+    arguments.invoke(storage, accumulator, [](changes change) { change.set_env<component1>(42); });
 
     REQUIRE_EQ(accumulator.size(), 1u);
     CHECK(std::holds_alternative<set_change>(*accumulator.begin()));
@@ -151,9 +151,10 @@ TEST_CASE_FIXTURE(scene_store<testing::scene<"component 1\nentity initial 0">>, 
     change_accumulator accumulator{storage.schema};
     system_arguments<type_list<query0, changes, environment>> arguments;
 
-    const auto result = arguments.invoke(storage, [](query0 query, changes change, environment env) {
+    const auto result = arguments.invoke(storage, accumulator, [](query0 query, changes change, environment env) {
         change.set_env<component1>(env.get<component0>().value);
-        return std::distance(query.begin(), query.end()) + env.get<component0>().value; }, accumulator);
+        return std::distance(query.begin(), query.end()) + env.get<component0>().value;
+    });
 
     CHECK_EQ(result, 43u);
     CHECK_EQ(accumulator.size(), 1u);
@@ -166,6 +167,23 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: preserves move-only callab
 
     CHECK_EQ(arguments.invoke(storage, callable), 1);
     CHECK_EQ(arguments.invoke(storage, callable), 2);
+}
+
+TEST_CASE_FIXTURE(distinct_queries_fixture, "system_arguments::invoke: supplies a prefix before interleaved queries and changes")
+{
+    change_accumulator accumulator{storage.schema};
+    auto system = [](entity e, component0& value, query1 first, changes change, query0 second) {
+        CHECK_FALSE(first.row(e).has_value());
+        CHECK(second.row(e).has_value());
+        change.set_env<component1>(++value.value);
+    };
+    system_arguments_for<decltype(system), entity, component0&> arguments;
+    component0 value{41};
+
+    arguments.invoke(storage, accumulator, system, entities.first, value);
+
+    CHECK_EQ(value.value, 42u);
+    CHECK_EQ(accumulator.size(), 1u);
 }
 
 }} // namespace ant::detail

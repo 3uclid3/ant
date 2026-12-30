@@ -5,6 +5,10 @@
 #include <ant/signature/env_signature_traits.hpp>
 
 namespace ant {
+namespace detail {
+template<typename>
+class system_arguments;
+} // namespace detail
 
 template<typename Signature>
 class env final
@@ -12,11 +16,6 @@ class env final
 public:
     using signature_traits = env_signature_traits<Signature>;
     using signature = typename signature_traits::signature;
-
-    explicit env(detail::env_registry& e) noexcept
-        : _env{&e}
-    {
-    }
 
     env(const env&) = delete;
     auto operator=(const env&) -> env& = delete;
@@ -64,7 +63,18 @@ public:
     }
 
 private:
+    template<typename>
+    friend class detail::system_arguments;
+
+    explicit env(detail::env_registry& registry) noexcept;
+
     detail::env_registry* _env{nullptr};
 };
+
+template<typename Signature>
+env<Signature>::env(detail::env_registry& registry) noexcept
+    : _env{&registry}
+{
+}
 
 } // namespace ant

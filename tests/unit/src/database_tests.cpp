@@ -2,6 +2,7 @@
 #include <doctest/doctest.h>
 
 #include <array>
+#include <memory>
 #include <span>
 #include <utility>
 
@@ -12,6 +13,27 @@
 #include "testing/expect_assert.hpp"
 
 namespace ant { namespace {
+
+TEST_CASE("database::execute: preserves a reference returned by a named system")
+{
+    database db{testing::scene<"component 0">::make_schema()};
+    int value = 42;
+    auto read = [&](query_of<const testing::component<0>>) -> int& { return value; };
+
+    CHECK_EQ(&db.execute(read), &value);
+}
+
+TEST_CASE("database::execute: returns a move-only result from a const system with a batch")
+{
+    database db{testing::scene<"component 0">::make_schema()};
+    batch changes{db.schema()};
+    const auto spawn = [](changeset_of<create> cs) { return std::make_unique<entity>(cs.create()); };
+
+    const auto created = db.execute(spawn, changes);
+
+    REQUIRE(created);
+    CHECK(db.inspect().contains(*created));
+}
 
 #if ANT_ASSERT_ENABLED
 using ownership_scene = testing::scene<R"(

@@ -7,22 +7,28 @@
 #include <utility>
 
 #include <ant.testing/component.hpp>
+#include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
+#include <ant.testing/system.hpp>
 #include <ant/batch.hpp>
 #include <ant/detail/relation/rel_member.hpp>
 #include <ant/relation/relation_bitset.hpp>
 
 #include "testing/expect_assert.hpp"
-#include "testing/scene_backend.hpp"
-#include "testing/scene_store.hpp"
 
 namespace ant { namespace {
 
 template<testing::scene_text Text>
-struct binding_fixture : detail::scene_store<testing::scene<Text>>
+struct binding_fixture
 {
-    batch pending{this->storage.schema};
+    using scene = testing::scene<Text>;
+    testing::system_fixture systems{scene::make_schema()};
+    database& db{systems._database};
+    typename scene::entities entities{scene::setup(testing::database_scene_backend{db})};
+    batch pending{db.schema()};
 };
+
+static_assert(!std::is_constructible_v<binding, detail::store&, decltype([](changeset_of<create>) {})>);
 
 using env_fixture = binding_fixture<"component 0 1">;
 
@@ -328,7 +334,7 @@ TEST_CASE_FIXTURE(env_fixture, "binding::invoke: rejects a foreign batch before 
 {
     env_fixture other;
     bool ran = false;
-    binding system{storage, [&](changeset_of<create>) { ran = true; }};
+    auto system = db.bind([&](changeset_of<create>) { ran = true; });
 
     testing::expect_assert([&] { system.invoke(other.pending); }, "batch belongs to another database");
     CHECK_FALSE(ran);
@@ -342,7 +348,7 @@ TEST_CASE_FIXTURE(env_fixture, "binding::invoke: invokes the function")
         called = true;
     };
 
-    binding b{storage, sys};
+    auto b = db.bind(sys);
     b.invoke(pending);
 
     CHECK(called);
@@ -350,92 +356,92 @@ TEST_CASE_FIXTURE(env_fixture, "binding::invoke: invokes the function")
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when a required env component is missing")
 {
-    binding b{storage, [](env_of<testing::component<0>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>>) {});
 
     CHECK_FALSE(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when all required env components are set")
 {
-    storage.envs.set<testing::component<0>>();
-    storage.envs.set<testing::component<1>>();
+    systems.set_env<testing::component<0>>();
+    systems.set_env<testing::component<1>>();
 
-    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>, const testing::component<1>>) {});
 
     CHECK(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when any required env component is missing")
 {
-    storage.envs.set<testing::component<0>>();
+    systems.set_env<testing::component<0>>();
 
-    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>, const testing::component<1>>) {});
 
     CHECK_FALSE(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when an optional env component is missing")
 {
-    binding b{storage, [](env_of<testing::component<0>*>) {}};
+    auto b = db.bind([](env_of<testing::component<0>*>) {});
 
     CHECK(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(binding_fixture<"component 1 2\nentity initial 0">, "binding::invoke: supplies arguments in declared order")
 {
-    storage.envs.set<testing::component<2>>(2);
+    systems.set_env(testing::component<2>{2});
 
     bool called = false;
-    binding b{storage, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
-                  CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
-                  changes.set_env<testing::component<1>>(1);
-                  env.get<testing::component<2>>().value = 42;
-                  called = true;
-              }};
+    auto b = db.bind([&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env, query_of<const testing::component<1>> empty) {
+        CHECK(empty.begin() == empty.end());
+        CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
+        changes.set_env<testing::component<1>>(1);
+        env.get<testing::component<2>>().value = 42;
+        called = true;
+    });
 
     b.invoke(pending);
 
     CHECK(called);
-    CHECK_FALSE(storage.envs.has<testing::component<1>>());
-    CHECK_EQ(env_of<const testing::component<2>>{storage.envs}.get<testing::component<2>>().value, 42u);
+    CHECK_FALSE(db.inspect().has_env<testing::component<1>>());
+    CHECK_EQ(systems.get_env<testing::component<2>>().value, 42u);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "basic_binding::invoke: forwards supplied arguments before injected arguments")
 {
     bool called = false;
-    int supplied = 42;
+    db.on_attach<testing::component<0>>([&called](entity e, testing::component<0>& value, env_of<testing::component<0>*> env, query_of<const testing::component<0>> rows) {
+        CHECK_EQ(value.value, 42);
+        CHECK_FALSE(env.has<testing::component<0>>());
+        CHECK(rows.row(e).has_value());
+        called = true;
+    });
 
-    basic_binding<int> b{storage, [&called](int value, env_of<testing::component<0>*> env) {
-                             CHECK_EQ(value, 42);
-                             CHECK_FALSE(env.has<testing::component<0>>());
-                             called = true;
-                         }};
-
-    b.invoke(pending, supplied);
+    systems.create_entity(testing::component<0>{42});
 
     CHECK(called);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: env writes through to the registry")
 {
-    storage.envs.set<testing::component<0>>(1);
+    systems.set_env(testing::component<0>{1});
 
-    binding b{storage, [](env_of<testing::component<0>> env) {
-                  env.get<testing::component<0>>().value = 42;
-              }};
+    auto b = db.bind([](env_of<testing::component<0>> env) {
+        env.get<testing::component<0>>().value = 42;
+    });
 
     b.invoke(pending);
 
-    CHECK_EQ(env_of<const testing::component<0>>{storage.envs}.get<testing::component<0>>().value, 42u);
+    CHECK_EQ(systems.get_env<testing::component<0>>().value, 42u);
 }
 
 TEST_CASE_FIXTURE(binding_fixture<"entity initial 0">, "binding::invoke: compiles query on first invocation")
 {
     std::size_t row_count = 0;
 
-    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = std::distance(query.begin(), query.end());
-              }};
+    auto b = db.bind([&row_count](query_of<const testing::component<0>> query) {
+        row_count = std::distance(query.begin(), query.end());
+    });
 
     b.invoke(pending);
 
@@ -446,25 +452,39 @@ TEST_CASE_FIXTURE(binding_fixture<"component 1\nentity initial 0">, "binding::in
 {
     std::size_t row_count = 0;
 
-    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = std::distance(query.begin(), query.end());
-              }};
+    auto b = db.bind([&row_count](query_of<const testing::component<0>> query) {
+        row_count = std::distance(query.begin(), query.end());
+    });
 
     b.invoke(pending);
     REQUIRE_EQ(row_count, 1u);
 
-    testing::scene<"entity added 0 1">::setup(detail::scene_backend{storage.schema, storage.entities, storage.catalog});
+    systems.create_entity<testing::component<0>, testing::component<1>>();
     b.invoke(pending);
 
     CHECK_EQ(row_count, 2u);
 }
 
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: owns a copy of an lvalue callable")
+{
+    int value = 0;
+    auto counter = [count = 0, &value](env_of<testing::component<0>*>) mutable { value = ++count; };
+    auto bound = db.bind(counter);
+
+    db.execute(counter);
+    db.execute(counter);
+    REQUIRE_EQ(value, 2);
+
+    bound.invoke(pending);
+    CHECK_EQ(value, 1);
+}
+
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: supports move-only callable state")
 {
     int value = 0;
-    binding b{storage, [state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
-                  value = ++*state;
-              }};
+    auto b = db.bind([state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
+        value = ++*state;
+    });
 
     b.invoke(pending);
     CHECK_EQ(value, 1);
@@ -481,14 +501,14 @@ TEST_CASE_FIXTURE(env_fixture, "binding: is movable and non-copyable")
     static_assert(!std::is_copy_assignable_v<binding>);
 
     int calls = 0;
-    binding source{storage, [&calls](env_of<testing::component<0>*>) {
-                       ++calls;
-                   }};
+    auto source = db.bind([&calls](env_of<testing::component<0>*>) {
+        ++calls;
+    });
 
     binding moved(std::move(source));
     moved.invoke(pending);
 
-    binding assigned{storage, [](env_of<testing::component<0>*>) {}};
+    auto assigned = db.bind([](env_of<testing::component<0>*>) {});
     assigned = std::move(moved);
     assigned.invoke(pending);
 

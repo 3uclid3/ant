@@ -13,7 +13,7 @@ namespace ant::detail { namespace {
 
 struct fixture : scene_store<testing::scene<"component 1\nentity target 0">>
 {
-    lifecycle_registry _registry{storage.schema.component_range()};
+    lifecycle_registry _registry{storage};
     batch _changes{storage.schema};
     const entity_location location{storage.entities.locate(entities.target)};
 };
@@ -22,14 +22,14 @@ TEST_CASE_FIXTURE(fixture, "lifecycle_registry::invoke_attach: invokes callbacks
 {
     vector<int> calls;
 
-    _registry.on_attach<testing::component<0>>(basic_binding<entity, testing::component<0>&>(storage, [&calls](entity, testing::component<0>& value) {
+    _registry.on_attach<testing::component<0>>([&calls](entity, testing::component<0>& value) {
         calls.push_back(0);
         value.value = 42;
-    }));
-    _registry.on_attach<testing::component<0>>(basic_binding<entity, testing::component<0>&>(storage, [&calls](entity, testing::component<0>& value) {
+    });
+    _registry.on_attach<testing::component<0>>([&calls](entity, testing::component<0>& value) {
         calls.push_back(1);
         CHECK_EQ(value.value, 42u);
-    }));
+    });
 
     _registry.invoke_attach<testing::component<0>>(_changes, entities.target, storage.catalog.at(location.table), location.row);
 
@@ -41,8 +41,8 @@ TEST_CASE_FIXTURE(fixture, "lifecycle_registry: keeps attach and detach callback
     int attaches = 0;
     int detaches = 0;
 
-    _registry.on_attach<testing::component<0>>(basic_binding<entity, testing::component<0>&>(storage, [&attaches](entity, testing::component<0>&) { ++attaches; }));
-    _registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(storage, [&detaches](entity, const testing::component<0>&) { ++detaches; }));
+    _registry.on_attach<testing::component<0>>([&attaches](entity, testing::component<0>&) { ++attaches; });
+    _registry.on_detach<testing::component<0>>([&detaches](entity, const testing::component<0>&) { ++detaches; });
 
     table& target_table = storage.catalog.at(location.table);
     _registry.invoke_attach<testing::component<0>>(_changes, entities.target, target_table, location.row);
@@ -52,16 +52,30 @@ TEST_CASE_FIXTURE(fixture, "lifecycle_registry: keeps attach and detach callback
     CHECK_EQ(detaches, 1);
 }
 
+TEST_CASE_FIXTURE(fixture, "lifecycle_registry: checks the required environment at each event")
+{
+    int calls = 0;
+    _registry.on_attach<testing::component<0>>([&](entity, testing::component<0>&, env_of<const testing::component<1>>) {
+        ++calls;
+    });
+
+    table& target_table = storage.catalog.at(location.table);
+    _registry.invoke_attach<testing::component<0>>(_changes, entities.target, target_table, location.row);
+    CHECK_EQ(calls, 0);
+
+    storage.envs.set<testing::component<1>>();
+    _registry.invoke_attach<testing::component<0>>(_changes, entities.target, target_table, location.row);
+    CHECK_EQ(calls, 1);
+}
+
 TEST_CASE_FIXTURE(fixture, "lifecycle_registry: injects binding arguments")
 {
     entity created{};
-    _registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(
-        storage,
-        [&](entity actual, const testing::component<0>& value, changeset_of<create> changes) {
-            CHECK_EQ(actual, entities.target);
-            CHECK_EQ(value.value, 0u);
-            created = changes.create();
-        }));
+    _registry.on_detach<testing::component<0>>([&](entity actual, const testing::component<0>& value, changeset_of<create> changes) {
+        CHECK_EQ(actual, entities.target);
+        CHECK_EQ(value.value, 0u);
+        created = changes.create();
+    });
 
     _registry.invoke_detach<testing::component<0>>(_changes, entities.target, storage.catalog.at(location.table), location.row);
 

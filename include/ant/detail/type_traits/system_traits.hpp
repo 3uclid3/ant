@@ -49,51 +49,30 @@ struct is_system_parameter : std::bool_constant<is_changeset_v<Parameter> || is_
 template<typename Parameter>
 inline constexpr bool is_system_parameter_v = is_system_parameter<Parameter>::value;
 
-// clang-format off
 template<typename F, typename... Supplied>
-concept system_function = requires {
-    typename function_traits<std::remove_cvref_t<F>>::return_type;
-    typename function_traits<std::remove_cvref_t<F>>::argument_types;
-} &&
-    (type_list_size_v<typename function_traits<std::remove_cvref_t<F>>::argument_types> > 0) &&
-    (sizeof...(Supplied) <= type_list_size_v<typename function_traits<std::remove_cvref_t<F>>::argument_types>) &&
-    (type_list_size_v<type_list_drop_t<sizeof...(Supplied), typename function_traits<std::remove_cvref_t<F>>::argument_types>> == type_list_size_v<type_list_filter_t<is_system_parameter, type_list_drop_t<sizeof...(Supplied), typename function_traits<std::remove_cvref_t<F>>::argument_types>>>);
-// clang-format on
-
-template<typename F, typename... Supplied>
-requires system_function<F, Supplied...>
 struct system_traits
 {
     using functor = std::remove_cvref_t<F>;
-
     using returns = function_traits<functor>::return_type;
-
-    // all parameters
     using parameters = function_traits<functor>::argument_types;
 
-    // supplied on invoke parameters
-    using supplied_parameters = type_list<Supplied...>;
+    static_assert(type_list_size_v<parameters> > 0, "No system parameters found");
+    static_assert(sizeof...(Supplied) <= type_list_size_v<parameters>, "System is missing supplied parameters");
 
-    // injected when binding is construct parameters
+    using supplied_parameters = type_list<Supplied...>;
     using injected_parameters = type_list_drop_t<sizeof...(Supplied), parameters>;
 
-    // type_list of queries
+    static_assert(std::is_same_v<injected_parameters, type_list_filter_t<is_system_parameter, injected_parameters>>, "Invalid system parameters, expected changeset<...>, env<...> or query<...>");
+    static_assert(type_list_size_v<type_list_filter_t<is_changeset, injected_parameters>> <= 1, "Multiple changeset<> parameters found");
+    static_assert(type_list_size_v<type_list_filter_t<is_env, injected_parameters>> <= 1, "Multiple env<> parameters found");
+
     using queries = type_list_filter_t<is_query, injected_parameters>;
-
-    // changeset or std::nullptr_t
-    using changeset = type_list_front_or_t<type_list_filter_t<is_changeset, injected_parameters>, std::nullptr_t>;
-
-    // env or std::nullptr_t
-    using env = type_list_front_or_t<type_list_filter_t<is_env, injected_parameters>, std::nullptr_t>;
+    using changeset = type_list_filter_one_t<is_changeset, injected_parameters>;
+    using env = type_list_filter_one_t<is_env, injected_parameters>;
 
     static constexpr bool has_changeset = !std::is_same_v<changeset, std::nullptr_t>;
     static constexpr bool has_env = !std::is_same_v<env, std::nullptr_t>;
     static constexpr bool has_queries = type_list_size_v<queries> > 0;
-
-    static_assert(type_list_size_v<parameters> > 0, "No function parameters found");
-    static_assert(std::is_same_v<injected_parameters, type_list_filter_t<is_system_parameter, injected_parameters>>, "Invalid function parameters, expect type changeset<...>, env<...> and/or query<...>");
-    static_assert(type_list_size_v<type_list_filter_t<is_changeset, injected_parameters>> <= 1, "Multiple changeset<> parameters found");
-    static_assert(type_list_size_v<type_list_filter_t<is_env, injected_parameters>> <= 1, "Multiple env<> parameters found");
 };
 
 template<typename T>
