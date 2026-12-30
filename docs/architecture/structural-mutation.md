@@ -24,33 +24,70 @@ read-your-writes view. Deferred changes become visible only as flush applies
 them. Direct mutation of an existing component value is not a structural
 change; this document does not otherwise specify component access.
 
-## Changesets and accumulators
+## Batches and changesets
 
-A `changeset` is a typed, capability-restricted interface for requesting
-changes. Its signature determines which operations it exposes. It borrows its
-change accumulator and database state; both must outlive it.
+**Current API.** Applications construct `ant::change_accumulator` from
+`db.schema()`, as shown in the [README](../../README.md#quick-example).
 
-A `change_accumulator` is a database-specific buffer of pending intentions. It
-is not a snapshot, a transaction, or a view of future database state. Each
-worker thread owns one accumulator exclusively; an accumulator is not
-thread-safe and must not be written by multiple threads concurrently. Separate
-threads may record deferred changes concurrently into separate accumulators.
+**Approved target.** `ant::change_accumulator` will move to
+`ant::detail::change_accumulator` and become an implementation detail.
+Applications will obtain reusable `ant::batch` objects from `db.make_batch()`.
+Pass a batch to `database::execute` when the system requests a changeset.
+A reusable binding takes its batch at each invocation. Supply the batches
+to `database::flush` in the order in which it should consume them.
 
-An accumulator must be created for, used with, and flushed by the same database.
-The database must outlive the accumulator. Violating this association is invalid
-and must be caught by an assertion.
+This target example assumes the schema defines `position` with one `float`
+field. The system records into batch 1 before batch 0, but flush consumes
+batch 0 first.
 
-Flush consumes and empties every supplied accumulator. Some changes own
-temporary construction data that is moved into the database when applied, so an
-accumulator is not a replayable log. An emptied accumulator may be reused by its
-owning thread after flush returns.
+```cpp
+void spawn(ant::changeset_of<ant::create, ant::attach<position>> changes)
+{
+    auto e = changes.create();
+    changes.attach<position>(e, 2.0f);
+}
+
+void populate(ant::database& db)
+{
+    ant::batch batches[]{db.make_batch(), db.make_batch()};
+    auto bound = db.bind(&spawn);
+    bound.invoke(batches[1]);
+    db.execute(&spawn, batches[0]);
+    db.flush(std::span{batches});
+
+    bound.invoke(batches[0]); // Reuse the binding and the emptied batch.
+    db.flush(std::span{batches});
+}
+```
+
+### Ownership and borrowing
+
+Each batch privately owns an `ant::detail::change_accumulator` that holds pending
+operations and their temporary construction data. Internal code and unit
+tests can record and inspect changes directly on the accumulator. The public
+batch exposes neither the accumulator nor unrestricted recording operations.
+
+Execution and binding invocation borrow the batch for the call. For structural
+mutation, the system receives a `changeset` exposing only the operations its
+signature declares. Ant never injects a batch or an unrestricted recorder.
+The signature cannot restrict access through captured references.
+
+A changeset borrows the accumulator and database state. Both must outlive
+it. The issuing database must outlive the batch. Using a batch with another
+database must trigger an assertion, even if the schemas are identical.
+Execution and binding invocation check this before calling the system.
+Flush checks the entire span before consuming any batch.
+
+**Open policy.** Which moves are supported, how they affect outstanding
+borrows and whether a changeset may outlive its invocation remain undecided.
+A batch must never be reassociated with another database while borrowed.
 
 ## Coalescing
 
-Flush consumes accumulators in their span order and changes in their order
-within each accumulator. Repeating the same ordered input from the same database
-state must produce the same result. This order is deterministic input order; it
-does not represent wall-clock time or an implicit priority among systems.
+Flush consumes batches in span order and changes in recording order within
+each batch. Repeating the same ordered input from the same database state
+must produce the same result. Input order is independent of wall-clock time
+and implies no priority among systems.
 
 Coalescing resolves repeated or conflicting intentions with the least-work rule:
 
@@ -61,8 +98,11 @@ Coalescing resolves repeated or conflicting intentions with the least-work rule:
 - the first set of the same environment component wins;
 - equivalent repeated destructive changes are idempotent.
 
+The same input order determines which competing links are accepted under
+the [relationship rules](relation.md#linking).
+
 Discarded constructors are never invoked, and their captured values never enter
-database storage. Applications should not use accumulator order to coordinate
+database storage. Applications should not use batch order to coordinate
 competing structural ownership. Ownership of a component's attachment and
 detachment should normally be centralized.
 
@@ -77,10 +117,16 @@ request.
 
 ## Flush
 
-`database::flush` is an exclusive synchronization point. Before it begins, work
-using the supplied accumulators must have finished. No other work against the
-database may overlap flush, and supplied accumulators must not be accessed until
-it returns.
+`database::flush` is an exclusive synchronization point. Finish all work
+using the supplied batches and all outstanding queries before flush begins.
+No independent work against the database may overlap flush. Flush invalidates
+previously borrowed views, including joined rows and ranges. See
+[Query lifecycle](query-lifecycle.md#flush-and-invalidation).
+
+Flush borrows the supplied batches exclusively and empties each one. Applying
+a change can move its construction data into the database, so the recorded
+changes cannot be replayed. Applications may access and reuse the batches
+only after flush returns.
 
 Each internal execution round proceeds in this order:
 
@@ -94,7 +140,7 @@ Each internal execution round proceeds in this order:
 
 Entity order within a phase is unspecified. Component order is also unspecified.
 Code must not infer ordering between different entities or components from
-accumulator order or from a current implementation's iteration order.
+batch order or from a current implementation's iteration order.
 
 Flush is not a transaction and provides no rollback guarantee. Exceptions from
 component construction or lifecycle callbacks are unsupported; code invoked by
@@ -126,11 +172,10 @@ event. In particular, a binding is not ready when one of its required
 environment components is absent. An unready callback is skipped; it is not
 queued or retried if the binding becomes ready later in the flush.
 
-Deferred changes requested by callbacks cannot alter the current round.
-They are collected into the next internal round of the same flush.
-Flush immediately coalesces and executes successive callback-generated rounds
-until no changes remain, so a callback cascade completes within one flush rather
-than being delayed to later flush.
+Callback changesets borrow an internal accumulator owned by flush. Deferred
+changes requested by callbacks cannot alter the current round. Flush
+coalesces and executes them in the next round of the same flush, repeating
+until no changes remain.
 
 Lifecycle callbacks must converge. A callback cycle that continually requests
 effective changes can prevent flush from returning; there is currently no round
@@ -138,10 +183,14 @@ limit.
 
 ## Concurrency boundary
 
-Concurrent mutation is limited to recording deferred changes in distinct,
-thread-owned accumulators and creating entity identities through distinct
-changesets. Immediate entity creation is required to be thread-safe even though
-the current implementation has not yet completed that work.
+Applications or schedulers assign batches to workers. Core has no knowledge
+of worker identities, thread pools or scheduling policy. Each batch requires
+exclusive use. Separate threads may record deferred changes concurrently
+into distinct batches.
 
-Coalescing, execution, lifecycle callbacks, and visibility changes occur only
-inside the exclusive flush. Flush itself is not concurrent with database work.
+The target also requires thread-safe immediate entity creation through
+distinct changesets. The current implementation does not yet support
+concurrent creation, even through distinct changesets.
+
+Coalescing, application of deferred changes and lifecycle callbacks occur
+only inside the exclusive flush.
