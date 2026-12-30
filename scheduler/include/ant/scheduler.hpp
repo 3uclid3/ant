@@ -15,22 +15,22 @@ public:
     class system_handle
     {
     public:
-        system_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index, std::size_t system_index) noexcept;
-
         auto after(const system_handle& other) -> system_handle&;
 
     private:
+        system_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index, std::size_t system_index) noexcept;
+
         scheduler& _scheduler;
         std::size_t _schedule_index;
         std::size_t _stage_index;
         std::size_t _system_index;
+
+        friend class scheduler;
     };
 
     class stage_handle
     {
     public:
-        stage_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index) noexcept;
-
         template<typename T>
         auto add() -> system_handle;
 
@@ -38,9 +38,13 @@ public:
         auto add(T&& system) -> system_handle;
 
     private:
+        stage_handle(scheduler& scheduler, std::size_t schedule_index, std::size_t stage_index) noexcept;
+
         scheduler& _scheduler;
         std::size_t _schedule_index;
         std::size_t _stage_index;
+
+        friend class scheduler;
     };
 
     explicit scheduler(database& db);
