@@ -1,3 +1,5 @@
+ant_add_header_tests(ant::ant)
+
 ## typelist
 ant_compile_test(type_list "")
 ant_compile_fail_test(type_list_index_of_not_found "")

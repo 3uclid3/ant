@@ -12,7 +12,8 @@ under `<extension>/tests/`.
 | Core compile-time API tests | [tests/compile/src](../tests/compile/src/) | Checks that supported API usage compiles and unsupported usage fails to compile. |
 | Core integration tests | [tests/integration/src](../tests/integration/src/) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
 | Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation, backend interface and system fixture tests using doctest. |
-| Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
+| Scheduler unit tests | [scheduler/tests/src](../scheduler/tests/src/) | Runtime unit tests using doctest. |
+| Standalone headers | [CMake helper](../cmake/AntTests.cmake) | Compiles each supported header in its own translation unit. |
 
 Tests for `ant.testing` use public Ant headers. The scene description validates
 relations at compile time. Unit tests call the same `constexpr` parser and
@@ -85,6 +86,35 @@ Keep one invalid operation per file. The test fails if the build succeeds,
 if no error is found, or if the first error does not match. A mismatch prints
 the build output. To see the matched diagnostic for a passing case, run
 `ctest --test-dir build -V -R '^type_list_index_of_not_found$'`.
+
+### Standalone headers
+
+Add a header to its library's public `FILE_SET HEADERS` and reconfigure.
+`ant_add_header_tests` automatically covers every listed header outside
+`detail/`, including forward and signature headers. Each generated source
+includes just that header and uses the owning target's consumer requirements.
+Only `ant.testing/doctest.hpp` also needs `doctest::doctest`. These checks
+use the checkout's include directories, so they cannot detect files omitted
+from the distribution.
+
+Use the `header` label for these checks alone or `compile` for all compile tests.
+Each test name contains the include path.
+
+```sh
+cmake --preset debug
+ctest --test-dir build -L header --output-on-failure
+ctest --test-dir build -R '^header/ant/database\.hpp$' --output-on-failure
+
+cmake --preset release -B build/release
+ctest --test-dir build/release -L compile --output-on-failure
+
+cmake --preset debug -B build/no-scheduler -DANT_BUILD_SCHEDULER=OFF -DANT_BUILD_TESTING=OFF
+ctest --test-dir build/no-scheduler -L header --output-on-failure
+```
+
+With `ANT_BUILD_TESTS=ON`, the test suites require `ant::testing` even when
+`ANT_BUILD_TESTING=OFF`, so the last configuration still checks its headers.
+Disabling `ANT_BUILD_TESTS` skips all probes and the doctest fetch.
 
 ## Writing tests
 
