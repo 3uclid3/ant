@@ -115,6 +115,17 @@ TEST_CASE_FIXTURE(batch_fixture, "database::execute: creates the identity immedi
     });
 }
 
+TEST_CASE_FIXTURE(batch_fixture, "binding::invoke: changeset writes into the provided batch")
+{
+    auto record = db.bind([](set_value cs) { cs.set_env<value>(42); });
+    record.invoke(changes);
+
+    CHECK_FALSE(db.inspect().has_env<value>());
+    db.flush(std::span{&changes, 1});
+    REQUIRE(db.inspect().has_env<value>());
+    CHECK_EQ(db.inspect().get_env<value>()->value, 42u);
+}
+
 TEST_CASE_FIXTURE(batch_fixture, "batch: move construction transfers pending changes and leaves an empty reusable source")
 {
     db.execute([](set_value cs) { cs.set_env<value>(12); }, changes);

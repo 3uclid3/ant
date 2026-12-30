@@ -1,6 +1,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <array>
 #include <initializer_list>
 #include <span>
 #include <vector>
@@ -200,6 +201,53 @@ TEST_CASE_FIXTURE(parenthood_fixture, "one-to-many: destroying the middle of a c
     CHECK_FALSE(db.inspect().contains(entities.first));
     check_family(entities.owner, {});
     check_parentless(entities.second);
+}
+
+TEST_CASE_FIXTURE(parenthood_fixture, "binding::invoke: cached nested joins follow link changes between invocations")
+{
+    using families = query_of<join<parenthood, child, join<parenthood, child>>>;
+    std::size_t root_count = 0;
+    std::vector<entity> leaves;
+    auto collect = db.bind([&](families roots) {
+        root_count = 0;
+        leaves.clear();
+        for (auto root : roots)
+        {
+            ++root_count;
+            CHECK_EQ(root.entity(), entities.owner);
+            for (auto branch : root.join<parenthood, child>())
+            {
+                CHECK_EQ(branch.entity(), entities.other);
+                for (auto leaf : branch.join<parenthood, child>())
+                {
+                    leaves.push_back(leaf.entity());
+                }
+            }
+        }
+    });
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 0u);
+    CHECK(leaves.empty());
+
+    add_child(entities.owner, entities.other);
+    add_child(entities.other, entities.first);
+    flush();
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 1u);
+    CHECK_EQ(leaves, std::vector{entities.first});
+
+    add_child(entities.other, entities.second);
+    flush();
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 1u);
+    CHECK(std::ranges::is_permutation(leaves, std::array{entities.first, entities.second}));
+
+    remove_child(entities.other, entities.first);
+    remove_child(entities.other, entities.second);
+    flush();
+    collect.invoke(changes);
+    CHECK_EQ(root_count, 0u);
+    CHECK(leaves.empty());
 }
 
 }} // namespace ant
