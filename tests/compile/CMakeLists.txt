@@ -26,13 +26,6 @@ ant_compile_fail_test(rel_as_component_unset_env relation)
 ant_compile_test(function_traits detail/type_traits)
 
 # database
-ant_compile_fail_test(batch_default database)
-ant_compile_fail_test(batch_from_schema database)
-ant_compile_fail_test(batch_temporary_schema database)
-ant_compile_fail_test(batch_temporary_database database)
-ant_compile_fail_test(batch_copy database)
-ant_compile_fail_test(batch_move_assignment database)
-ant_compile_fail_test(batch_direct_recording database)
 ant_compile_fail_test(database_changeset_requires_signature database)
 ant_compile_fail_test(database_env_requires_signature database)
 ant_compile_fail_test(database_query_requires_signature database)
@@ -49,7 +42,6 @@ ant_compile_fail_test(lifecycle_on_detach_mutable_component lifecycle)
 
 ## changeset
 ant_compile_test(changeset changeset)
-ant_compile_fail_test(changeset_direct_construction changeset)
 ant_compile_fail_test(changeset_unsupported_create changeset)
 ant_compile_fail_test(changeset_unsupported_destroy changeset)
 ant_compile_fail_test(changeset_unsupported_attach changeset)

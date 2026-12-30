@@ -1,6 +1,8 @@
 #include <ant/changeset.hpp>
 #include <doctest/doctest.h>
 
+#include <type_traits>
+
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
@@ -9,6 +11,8 @@
 #include "testing/scene_store.hpp"
 
 namespace ant { namespace {
+
+static_assert(!std::is_constructible_v<changeset_of<create>, detail::change_accumulator&, detail::entity_registry&>);
 
 template<testing::scene_text Text>
 struct fixture : detail::scene_store<testing::scene<Text>>

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <span>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -13,6 +14,18 @@
 #include "testing/expect_assert.hpp"
 
 namespace ant { namespace {
+
+template<typename T>
+concept can_record_destroy = requires(T& changes) { changes.emplace_destroy(entity{}); };
+
+static_assert(!std::is_default_constructible_v<batch>);
+static_assert(!std::is_constructible_v<batch, const schema&>);
+static_assert(!std::is_constructible_v<batch, schema&&>);
+static_assert(!std::is_invocable_v<decltype(&database::make_batch), database&&>);
+static_assert(!std::is_copy_constructible_v<batch>);
+static_assert(!std::is_copy_assignable_v<batch>);
+static_assert(!std::is_move_assignable_v<batch>);
+static_assert(!can_record_destroy<batch>);
 
 #if ANT_ASSERT_ENABLED
 using ownership_scene = testing::scene<R"(
