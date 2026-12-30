@@ -9,7 +9,7 @@ TEST_CASE("make_component_meta: returns meta for component type")
 {
     const component_meta meta = make_component_meta<testing::component<0>>();
 
-    CHECK_EQ(meta.index, component_index_of<testing::component<0>>());
+    CHECK_EQ(meta.index, component_indexer::get<testing::component<0>>());
     CHECK_EQ(meta.size, sizeof(testing::component<0>));
     CHECK_EQ(meta.alignment, alignof(testing::component<0>));
     CHECK_EQ(meta.stride, component_meta::default_stride<testing::component<0>>);

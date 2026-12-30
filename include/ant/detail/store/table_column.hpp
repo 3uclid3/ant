@@ -55,7 +55,7 @@ private:
 template<typename T>
 auto table_column::at(std::size_t index) const noexcept -> const T&
 {
-    ANT_ASSERT(_meta->index == component_index_of<T>(), "Mismatched component type");
+    ANT_ASSERT(_meta->index == component_indexer::get<T>(), "Mismatched component type");
     return *static_cast<const T*>(at_raw(index));
 }
 

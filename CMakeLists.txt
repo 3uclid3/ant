@@ -41,6 +41,7 @@ target_sources(ant
       include/ant/rel.hpp
       include/ant/relation_traits.hpp
       include/ant/schema.hpp
+      include/ant/type_indexer.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
       include/ant/component/component_index.hpp
@@ -70,7 +71,6 @@ target_sources(ant
       include/ant/detail/relation/relation_member.hpp
       include/ant/detail/relation/relation_meta.hpp
       include/ant/detail/relation/relation_vtable.hpp
-      include/ant/detail/core/type_indexer.hpp
       include/ant/detail/store/catalog.hpp
       include/ant/detail/store/entity_location.hpp
       include/ant/detail/store/entity_registry.hpp

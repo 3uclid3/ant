@@ -1,26 +1,26 @@
 #pragma once
 
-#include <ant/detail/core/type_indexer.hpp>
-
-namespace ant::detail {
-
-using relation_indexer = basic_type_indexer<struct relation_index_tag>;
-
-} // namespace ant::detail
+#include <ant/concepts.hpp>
+#include <ant/type_indexer.hpp>
 
 namespace ant {
 
-using relation_index = detail::relation_indexer::index_type;
-
-inline constexpr relation_index relation_npos = detail::relation_indexer::npos;
-
-template<typename T>
-[[nodiscard]] auto relation_index_of() noexcept -> relation_index;
-
-template<typename T>
-auto relation_index_of() noexcept -> relation_index
+class relation_indexer : private basic_type_indexer<relation_indexer>
 {
-    return detail::relation_indexer::get<T>();
+public:
+    using basic_type_indexer::index_type;
+    using basic_type_indexer::npos;
+
+    template<relation T>
+    [[nodiscard]] static auto get() noexcept -> index_type;
+};
+
+using relation_index = relation_indexer::index_type;
+
+template<relation T>
+auto relation_indexer::get() noexcept -> index_type
+{
+    return basic_type_indexer::get<T>();
 }
 
 } // namespace ant

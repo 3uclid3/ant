@@ -83,7 +83,7 @@ private:
 template<typename T>
 auto table::column_of() const noexcept -> std::size_t
 {
-    return column_of(component_index_of<T>());
+    return column_of(component_indexer::get<T>());
 }
 
 template<typename T>

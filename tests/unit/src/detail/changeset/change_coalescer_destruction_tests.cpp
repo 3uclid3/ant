@@ -54,7 +54,7 @@ TEST_CASE("change_coalescer::coalesce: destroyed siblings share one removal plan
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     const auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, ctx.entities.owner);
-    CHECK_EQ(update.relation_member, component_index_of<parent_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<parent_member>());
     CHECK(update.inserts.empty());
     REQUIRE_EQ(update.removes.size(), 2);
     CHECK(std::ranges::contains(update.removes, ctx.entities.a));

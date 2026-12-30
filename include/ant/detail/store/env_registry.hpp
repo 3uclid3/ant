@@ -72,13 +72,13 @@ auto env_registry::has() const noexcept -> bool
 template<typename T>
 auto env_registry::get() const noexcept -> const T*
 {
-    return static_cast<const T*>(at_raw(component_index_of<T>()));
+    return static_cast<const T*>(at_raw(component_indexer::get<T>()));
 }
 
 template<typename T>
 auto env_registry::get() noexcept -> T*
 {
-    return static_cast<T*>(at_raw(component_index_of<T>()));
+    return static_cast<T*>(at_raw(component_indexer::get<T>()));
 }
 
 template<typename T, typename... Args>

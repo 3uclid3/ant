@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <limits>
 
-namespace ant::detail {
+namespace ant {
 
 template<typename Tag, typename IndexType = std::uint32_t>
 class basic_type_indexer
@@ -36,4 +36,4 @@ auto basic_type_indexer<Tag, IndexType>::next() noexcept -> index_type
     return index.fetch_add(1, std::memory_order_relaxed);
 }
 
-} // namespace ant::detail
+} // namespace ant

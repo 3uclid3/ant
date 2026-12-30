@@ -143,7 +143,7 @@ TEST_CASE("change_coalescer::coalesce: an existing parent receives one update fo
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, ctx.entities.owner);
-    CHECK_EQ(update.relation_member, component_index_of<parent_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<parent_member>());
     CHECK(update.removes.empty());
     CHECK(std::ranges::is_permutation(update.inserts, std::array{ctx.entities.a, ctx.entities.b}));
     REQUIRE_EQ(changes.entities.size(), 2);
@@ -217,7 +217,7 @@ TEST_CASE("change_coalescer::coalesce: one-to-many unlink removes only the named
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     const auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, ctx.entities.owner);
-    CHECK_EQ(update.relation_member, component_index_of<parent_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<parent_member>());
     CHECK(update.inserts.empty());
     CHECK(std::ranges::equal(update.removes, std::array{ctx.entities.removed}));
 }
@@ -327,7 +327,7 @@ TEST_CASE("change_coalescer::coalesce: reparenting updates all three retained me
     REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
     const auto& update = changes.relation_one_end_changes.front();
     CHECK_EQ(update.owner, ctx.entities.moving);
-    CHECK_EQ(update.relation_member, component_index_of<child_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<child_member>());
     CHECK_EQ(update.partner, ctx.entities.destination);
     REQUIRE(update.update);
     const auto loc = ctx.storage.entities.locate(ctx.entities.moving);
@@ -461,7 +461,7 @@ TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one unli
     REQUIRE_EQ(changes.relation_many_end_changes.size(), 1);
     const auto& update = changes.relation_many_end_changes.front();
     CHECK_EQ(update.owner, entities.office);
-    CHECK_EQ(update.relation_member, component_index_of<company_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<company_member>());
     CHECK(std::ranges::equal(update.removes, std::array{entities.alice}));
     CHECK(update.inserts.empty());
 }
@@ -492,7 +492,7 @@ TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one reas
     REQUIRE_EQ(changes.relation_one_end_changes.size(), 1);
     const auto& employer = changes.relation_one_end_changes.front();
     CHECK_EQ(employer.owner, entities.alice);
-    CHECK_EQ(employer.relation_member, component_index_of<worker_member>());
+    CHECK_EQ(employer.relation_member, component_indexer::get<worker_member>());
     CHECK_EQ(employer.partner, entities.other);
 
     const auto& collections = changes.relation_many_end_changes;
@@ -501,8 +501,8 @@ TEST_CASE_FIXTURE(staffed_fixture, "change_coalescer::coalesce: many-to-one reas
     const auto to = std::ranges::find(collections, entities.other, &coalesced_relation_many_end_change::owner);
     REQUIRE_NE(from, collections.end());
     REQUIRE_NE(to, collections.end());
-    CHECK_EQ(from->relation_member, component_index_of<company_member>());
-    CHECK_EQ(to->relation_member, component_index_of<company_member>());
+    CHECK_EQ(from->relation_member, component_indexer::get<company_member>());
+    CHECK_EQ(to->relation_member, component_indexer::get<company_member>());
     CHECK(std::ranges::equal(from->removes, std::array{entities.alice}));
     CHECK(from->inserts.empty());
     CHECK(std::ranges::equal(to->inserts, std::array{entities.alice}));

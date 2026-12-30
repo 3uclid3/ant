@@ -3,7 +3,7 @@
 #include <ant/binding.hpp>
 #include <ant/database.hpp>
 #include <ant/detail/core/containers.hpp>
-#include <ant/detail/core/type_indexer.hpp>
+#include <ant/type_indexer.hpp>
 
 namespace ant {
 
@@ -63,13 +63,13 @@ public:
     auto execute() -> void;
 
 private:
-    using schedule_type_indexer = detail::basic_type_indexer<struct schedule>;
+    using schedule_type_indexer = basic_type_indexer<struct schedule>;
     using schedule_type_id = schedule_type_indexer::index_type;
 
-    using stage_type_indexer = detail::basic_type_indexer<struct stage>;
+    using stage_type_indexer = basic_type_indexer<struct stage>;
     using stage_type_id = stage_type_indexer::index_type;
 
-    using system_type_indexer = detail::basic_type_indexer<struct system>;
+    using system_type_indexer = basic_type_indexer<struct system>;
     using system_type_id = system_type_indexer::index_type;
 
     struct system_node

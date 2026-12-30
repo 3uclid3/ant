@@ -11,7 +11,7 @@ template<typename T>
 {
     return component_meta{
         .vtable = make_component_vtable<T>(),
-        .index = component_index_of<T>(),
+        .index = component_indexer::get<T>(),
         .size = sizeof(T),
         .alignment = alignof(T),
         .stride = component_meta::default_stride<T>,

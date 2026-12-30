@@ -63,7 +63,7 @@ private:
 template<typename Component>
 auto lifecycle_registry::on_attach(basic_binding<entity, Component&> executable) -> void
 {
-    const component_index index = component_index_of<Component>();
+    const component_index index = component_indexer::get<Component>();
     ANT_ASSERT(index < _attach_fns_per_components.size(), "component index is out of range");
 
     _attach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
@@ -77,7 +77,7 @@ auto lifecycle_registry::on_attach(basic_binding<entity, Component&> executable)
 template<typename Component>
 auto lifecycle_registry::on_detach(basic_binding<entity, const Component&> executable) -> void
 {
-    const component_index index = component_index_of<Component>();
+    const component_index index = component_indexer::get<Component>();
     ANT_ASSERT(index < _detach_fns_per_components.size(), "component index is out of range");
 
     _detach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
@@ -91,13 +91,13 @@ auto lifecycle_registry::on_detach(basic_binding<entity, const Component&> execu
 template<typename Component>
 auto lifecycle_registry::invoke_attach(batch& changes, entity e, table& storage, std::size_t row) -> void
 {
-    invoke_attach({changes, e, storage, row, component_index_of<Component>()});
+    invoke_attach({changes, e, storage, row, component_indexer::get<Component>()});
 }
 
 template<typename Component>
 auto lifecycle_registry::invoke_detach(batch& changes, entity e, table& storage, std::size_t row) -> void
 {
-    invoke_detach({changes, e, storage, row, component_index_of<Component>()});
+    invoke_detach({changes, e, storage, row, component_indexer::get<Component>()});
 }
 
 } // namespace ant::detail

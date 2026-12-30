@@ -16,7 +16,6 @@ ant_add_unit_tests(ant_unit
   src/detail/changeset/change_executor_tests.cpp
   src/detail/changeset/lifecycle_registry_tests.cpp
   src/detail/core/dynamic_bitset_tests.cpp
-  src/detail/core/type_indexer_tests.cpp
   src/detail/store/catalog_tests.cpp
   src/detail/store/scene_backend_tests.cpp
   src/detail/store/entity_registry_tests.cpp
@@ -35,5 +34,6 @@ ant_add_unit_tests(ant_unit
   src/env_tests.cpp
   src/query_tests.cpp
   src/schema_tests.cpp
+  src/type_indexer_tests.cpp
 )
 target_include_directories(ant_unit PRIVATE src)
