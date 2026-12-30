@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <type_traits>
 
 #include <ant/changeset_fwd.hpp>
@@ -56,15 +57,9 @@ struct system_traits
     using returns = function_traits<functor>::return_type;
     using parameters = function_traits<functor>::argument_types;
 
-    static_assert(type_list_size_v<parameters> > 0, "No system parameters found");
-    static_assert(sizeof...(Supplied) <= type_list_size_v<parameters>, "System is missing supplied parameters");
-
     using supplied_parameters = type_list<Supplied...>;
-    using injected_parameters = type_list_drop_t<sizeof...(Supplied), parameters>;
-
-    static_assert(std::is_same_v<injected_parameters, type_list_filter_t<is_system_parameter, injected_parameters>>, "Invalid system parameters, expected changeset<...>, env<...> or query<...>");
-    static_assert(type_list_size_v<type_list_filter_t<is_changeset, injected_parameters>> <= 1, "Multiple changeset<> parameters found");
-    static_assert(type_list_size_v<type_list_filter_t<is_env, injected_parameters>> <= 1, "Multiple env<> parameters found");
+    // Let the assertion below diagnose a missing supplied parameter before type_list_drop does.
+    using injected_parameters = type_list_drop_t<std::min(sizeof...(Supplied), type_list_size_v<parameters>), parameters>;
 
     using queries = type_list_filter_t<is_query, injected_parameters>;
     using changeset = type_list_filter_one_t<is_changeset, injected_parameters>;
@@ -73,6 +68,12 @@ struct system_traits
     static constexpr bool has_changeset = !std::is_same_v<changeset, std::nullptr_t>;
     static constexpr bool has_env = !std::is_same_v<env, std::nullptr_t>;
     static constexpr bool has_queries = type_list_size_v<queries> > 0;
+
+    static_assert(type_list_size_v<parameters> > 0, "No system parameters found");
+    static_assert(sizeof...(Supplied) <= type_list_size_v<parameters>, "System is missing supplied parameters");
+    static_assert(std::is_same_v<injected_parameters, type_list_filter_t<is_system_parameter, injected_parameters>>, "Invalid system parameters, expected changeset<...>, env<...> or query<...>");
+    static_assert(type_list_size_v<type_list_filter_t<is_changeset, injected_parameters>> <= 1, "Multiple changeset<> parameters found");
+    static_assert(type_list_size_v<type_list_filter_t<is_env, injected_parameters>> <= 1, "Multiple env<> parameters found");
 };
 
 template<typename T>
