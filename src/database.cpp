@@ -13,7 +13,7 @@ database::database(ant::schema schema)
 {
 }
 
-auto database::make_batch() noexcept -> batch
+auto database::make_batch() & noexcept -> batch
 {
     return batch{schema()};
 }
