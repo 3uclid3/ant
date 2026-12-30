@@ -4,6 +4,10 @@
 
 namespace ant {
 
+namespace detail {
+struct store;
+} // namespace detail
+
 class batch final
 {
 public:
@@ -15,6 +19,7 @@ public:
 
 private:
     friend class database;
+    friend struct detail::store;
 
     template<typename...>
     friend class basic_binding;

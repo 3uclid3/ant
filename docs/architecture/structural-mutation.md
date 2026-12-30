@@ -175,10 +175,10 @@ event. In particular, a binding is not ready when one of its required
 environment components is absent. An unready callback is skipped; it is not
 queued or retried if the binding becomes ready later in the flush.
 
-Callback changesets borrow an internal accumulator owned by flush. Deferred
-changes requested by callbacks cannot alter the current round. Flush
-coalesces and executes them in the next round of the same flush, repeating
-until no changes remain.
+Flush creates a separate batch for lifecycle callbacks and passes it to
+each ready binding through `invoke`. Callback changesets record into this
+batch without altering the current round. Flush consumes the batch for the
+next round and reuses it until no changes remain.
 
 Lifecycle callbacks must converge. A callback cycle that continually requests
 effective changes can prevent flush from returning; there is currently no round

@@ -5,7 +5,6 @@
 #include <ant/batch.hpp>
 #include <ant/changeset.hpp>
 #include <ant/component.hpp>
-#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/core/assert.hpp>
 #include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/query/query_layout.hpp>
@@ -18,10 +17,6 @@
 #include <ant/type_list.hpp>
 
 namespace ant {
-
-namespace detail {
-class lifecycle_registry;
-} // namespace detail
 
 struct binding_descriptor
 {
@@ -101,11 +96,7 @@ public:
     auto descriptor() const noexcept -> const binding_descriptor&;
 
 private:
-    friend class detail::lifecycle_registry;
-
-    auto invoke_lifecycle(detail::change_accumulator& accumulator, Supplied... supplied) -> void;
-
-    using fn = std::move_only_function<void(detail::store& store, detail::change_accumulator&, Supplied&&...)>;
+    using fn = std::move_only_function<void(detail::store& store, batch&, Supplied&&...)>;
 
     template<typename T>
     struct fn_argument;
@@ -113,19 +104,19 @@ private:
     template<typename Signature>
     struct fn_argument<changeset<Signature>>
     {
-        auto get(detail::store& store, detail::change_accumulator& accumulator) -> changeset<Signature>;
+        auto get(detail::store& store, batch& changes) -> changeset<Signature>;
     };
 
     template<typename Signature>
     struct fn_argument<env<Signature>>
     {
-        auto get(detail::store& store, detail::change_accumulator& accumulator) -> env<Signature>;
+        auto get(detail::store& store, batch& changes) -> env<Signature>;
     };
 
     template<typename Signature>
     struct fn_argument<query<Signature>>
     {
-        auto get(detail::store& store, detail::change_accumulator& accumulator) -> query<Signature>;
+        auto get(detail::store& store, batch& changes) -> query<Signature>;
 
         detail::compiled_query<Signature> compiled;
     };
@@ -141,10 +132,10 @@ private:
     static auto make_fn_args(type_list<T...>) -> std::tuple<fn_argument<T>...>;
 
     template<typename F, typename... T>
-    static auto invoke_fn(F& func, detail::store& store, detail::change_accumulator& accumulator, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple) -> void;
+    static auto invoke_fn(F& func, detail::store& store, batch& changes, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple) -> void;
 
     template<typename F, typename... T, std::size_t... I>
-    static auto invoke_fn(F& func, detail::store& store, detail::change_accumulator& accumulator, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple, std::index_sequence<I...>) -> void;
+    static auto invoke_fn(F& func, detail::store& store, batch& changes, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple, std::index_sequence<I...>) -> void;
 
 private:
     binding_descriptor _descriptor;
@@ -281,21 +272,21 @@ inline auto binding_descriptor::is_valid() const noexcept -> bool
 
 template<typename... Supplied>
 template<typename Signature>
-auto basic_binding<Supplied...>::fn_argument<changeset<Signature>>::get(detail::store& store, detail::change_accumulator& accumulator) -> changeset<Signature>
+auto basic_binding<Supplied...>::fn_argument<changeset<Signature>>::get(detail::store& store, batch& changes) -> changeset<Signature>
 {
-    return changeset<Signature>(accumulator, store.entities);
+    return changeset<Signature>(changes._accumulator, store.entities);
 }
 
 template<typename... Supplied>
 template<typename Signature>
-auto basic_binding<Supplied...>::fn_argument<env<Signature>>::get(detail::store& store, [[maybe_unused]] detail::change_accumulator& accumulator) -> env<Signature>
+auto basic_binding<Supplied...>::fn_argument<env<Signature>>::get(detail::store& store, [[maybe_unused]] batch& changes) -> env<Signature>
 {
     return env<Signature>(store.envs);
 }
 
 template<typename... Supplied>
 template<typename Signature>
-auto basic_binding<Supplied...>::fn_argument<query<Signature>>::get(detail::store& store, [[maybe_unused]] detail::change_accumulator& accumulator) -> query<Signature>
+auto basic_binding<Supplied...>::fn_argument<query<Signature>>::get(detail::store& store, [[maybe_unused]] batch& changes) -> query<Signature>
 {
     compiled.compile(store.catalog);
     return compiled.query();
@@ -320,7 +311,7 @@ template<typename... Supplied>
 auto basic_binding<Supplied...>::invoke(batch& changes, Supplied... supplied) -> void
 {
     ANT_ASSERT(&changes._accumulator.schema() == &_store->schema, "batch belongs to another database");
-    _fn(*_store, changes._accumulator, std::forward<Supplied>(supplied)...);
+    _fn(*_store, changes, std::forward<Supplied>(supplied)...);
 }
 
 template<typename... Supplied>
@@ -330,18 +321,11 @@ auto basic_binding<Supplied...>::descriptor() const noexcept -> const binding_de
 }
 
 template<typename... Supplied>
-auto basic_binding<Supplied...>::invoke_lifecycle(detail::change_accumulator& accumulator, Supplied... supplied) -> void
-{
-    ANT_ASSERT(&accumulator.schema() == &_store->schema, "accumulator belongs to another database");
-    _fn(*_store, accumulator, std::forward<Supplied>(supplied)...);
-}
-
-template<typename... Supplied>
 template<typename F>
 auto basic_binding<Supplied...>::make_fn(F&& func) -> fn
 {
-    return [func = std::forward<F>(func), args = make_fn_args<F>()](detail::store& store, detail::change_accumulator& accumulator, Supplied&&... supplied) mutable {
-        invoke_fn(func, store, accumulator, std::forward<Supplied>(supplied)..., args);
+    return [func = std::forward<F>(func), args = make_fn_args<F>()](detail::store& store, batch& changes, Supplied&&... supplied) mutable {
+        invoke_fn(func, store, changes, std::forward<Supplied>(supplied)..., args);
     };
 }
 
@@ -361,16 +345,16 @@ auto basic_binding<Supplied...>::make_fn_args(type_list<T...>) -> std::tuple<fn_
 
 template<typename... Supplied>
 template<typename F, typename... T>
-auto basic_binding<Supplied...>::invoke_fn(F& func, detail::store& store, detail::change_accumulator& accumulator, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple) -> void
+auto basic_binding<Supplied...>::invoke_fn(F& func, detail::store& store, batch& changes, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple) -> void
 {
-    invoke_fn(func, store, accumulator, std::forward<Supplied>(supplied)..., tuple, std::make_index_sequence<sizeof...(T)>());
+    invoke_fn(func, store, changes, std::forward<Supplied>(supplied)..., tuple, std::make_index_sequence<sizeof...(T)>());
 }
 
 template<typename... Supplied>
 template<typename F, typename... T, std::size_t... I>
-auto basic_binding<Supplied...>::invoke_fn(F& func, detail::store& store, detail::change_accumulator& accumulator, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple, std::index_sequence<I...>) -> void
+auto basic_binding<Supplied...>::invoke_fn(F& func, detail::store& store, batch& changes, Supplied&&... supplied, std::tuple<fn_argument<T>...>& tuple, std::index_sequence<I...>) -> void
 {
-    func(std::forward<Supplied>(supplied)..., std::get<I>(tuple).get(store, accumulator)...);
+    func(std::forward<Supplied>(supplied)..., std::get<I>(tuple).get(store, changes)...);
 }
 
 } // namespace ant

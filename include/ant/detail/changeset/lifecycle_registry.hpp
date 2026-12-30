@@ -3,6 +3,7 @@
 #include <functional>
 #include <utility>
 
+#include <ant/batch.hpp>
 #include <ant/binding.hpp>
 #include <ant/component/component_index.hpp>
 #include <ant/detail/core/assert.hpp>
@@ -13,7 +14,7 @@ namespace ant::detail {
 
 struct lifecycle_event
 {
-    change_accumulator& accumulator;
+    batch& changes;
     entity target;
     table& storage;
     std::size_t row;
@@ -38,11 +39,11 @@ public:
     auto on_detach(basic_binding<entity, const Component&> executable) -> void;
 
     template<typename Component>
-    auto invoke_attach(change_accumulator& accumulator, entity e, table& storage, std::size_t row) -> void;
+    auto invoke_attach(batch& changes, entity e, table& storage, std::size_t row) -> void;
     auto invoke_attach(lifecycle_event event) -> void;
 
     template<typename Component>
-    auto invoke_detach(change_accumulator& accumulator, entity e, table& storage, std::size_t row) -> void;
+    auto invoke_detach(batch& changes, entity e, table& storage, std::size_t row) -> void;
     auto invoke_detach(lifecycle_event event) -> void;
 
 private:
@@ -68,7 +69,7 @@ auto lifecycle_registry::on_attach(basic_binding<entity, Component&> executable)
     _attach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
         if (executable.is_ready())
         {
-            executable.invoke_lifecycle(event.accumulator, event.target, event.storage.at<Component>(event.row));
+            executable.invoke(event.changes, event.target, event.storage.at<Component>(event.row));
         }
     });
 }
@@ -82,21 +83,21 @@ auto lifecycle_registry::on_detach(basic_binding<entity, const Component&> execu
     _detach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
         if (executable.is_ready())
         {
-            executable.invoke_lifecycle(event.accumulator, event.target, std::as_const(event.storage).at<Component>(event.row));
+            executable.invoke(event.changes, event.target, std::as_const(event.storage).at<Component>(event.row));
         }
     });
 }
 
 template<typename Component>
-auto lifecycle_registry::invoke_attach(change_accumulator& accumulator, entity e, table& storage, std::size_t row) -> void
+auto lifecycle_registry::invoke_attach(batch& changes, entity e, table& storage, std::size_t row) -> void
 {
-    invoke_attach({accumulator, e, storage, row, component_index_of<Component>()});
+    invoke_attach({changes, e, storage, row, component_index_of<Component>()});
 }
 
 template<typename Component>
-auto lifecycle_registry::invoke_detach(change_accumulator& accumulator, entity e, table& storage, std::size_t row) -> void
+auto lifecycle_registry::invoke_detach(batch& changes, entity e, table& storage, std::size_t row) -> void
 {
-    invoke_detach({accumulator, e, storage, row, component_index_of<Component>()});
+    invoke_detach({changes, e, storage, row, component_index_of<Component>()});
 }
 
 } // namespace ant::detail

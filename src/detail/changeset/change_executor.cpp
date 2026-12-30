@@ -13,17 +13,17 @@ change_executor::change_executor(store& store, lifecycle_registry& lifecycle) no
 {
 }
 
-auto change_executor::execute(coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void
+auto change_executor::execute(coalesced_changes& changes, batch& lifecycle_batch) -> void
 {
     execute_envs(changes);
-    execute_detaches(changes, lifecycle_accumulator);
+    execute_detaches(changes, lifecycle_batch);
 
     execute_destroy_entities(changes);
     execute_entities(changes);
     execute_relation_one_end_changes(changes);
     execute_relation_many_end_changes(changes);
 
-    execute_attaches(changes, lifecycle_accumulator);
+    execute_attaches(changes, lifecycle_batch);
     changes.entities.clear();
 }
 
@@ -43,7 +43,7 @@ auto change_executor::execute_envs(coalesced_changes& changes) -> void
     changes.set_envs.clear();
 }
 
-auto change_executor::execute_detaches(const coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void
+auto change_executor::execute_detaches(const coalesced_changes& changes, batch& lifecycle_batch) -> void
 {
     const auto detach = [&](const auto& change) {
         if (change.logical_detach_components.none())
@@ -54,7 +54,7 @@ auto change_executor::execute_detaches(const coalesced_changes& changes, change_
         const auto location = _store.entities.locate(change.entity);
         if (location != entity_location::invalid)
         {
-            invoke_detach(change.logical_detach_components, change.entity, location, lifecycle_accumulator);
+            invoke_detach(change.logical_detach_components, change.entity, location, lifecycle_batch);
         }
     };
 
@@ -148,13 +148,13 @@ auto change_executor::execute_relation_many_end_changes(coalesced_changes& chang
     changes.relation_many_end_changes.clear();
 }
 
-auto change_executor::execute_attaches(const coalesced_changes& changes, change_accumulator& lifecycle_accumulator) -> void
+auto change_executor::execute_attaches(const coalesced_changes& changes, batch& lifecycle_batch) -> void
 {
     for (const auto& change : changes.entities)
     {
         if (change.logical_attach_components.any())
         {
-            invoke_attach(change.logical_attach_components, change.entity, _store.entities.locate(change.entity), lifecycle_accumulator);
+            invoke_attach(change.logical_attach_components, change.entity, _store.entities.locate(change.entity), lifecycle_batch);
         }
     }
 }
@@ -189,21 +189,21 @@ auto change_executor::erase_entity(entity e, entity_location location, table& t)
     }
 }
 
-auto change_executor::invoke_attach(const component_bitset& components, entity e, entity_location location, change_accumulator& lifecycle_accumulator) -> void
+auto change_executor::invoke_attach(const component_bitset& components, entity e, entity_location location, batch& lifecycle_batch) -> void
 {
     auto& table = _store.catalog.at(location.table);
     components.for_each_set(
-        [this, e, row = location.row, &table, &lifecycle_accumulator](component_bitset::size_type index) {
-            _lifecycle.invoke_attach({lifecycle_accumulator, e, table, row, static_cast<component_index>(index)});
+        [this, e, row = location.row, &table, &lifecycle_batch](component_bitset::size_type index) {
+            _lifecycle.invoke_attach({lifecycle_batch, e, table, row, static_cast<component_index>(index)});
         });
 }
 
-auto change_executor::invoke_detach(const component_bitset& components, entity e, entity_location location, change_accumulator& lifecycle_accumulator) -> void
+auto change_executor::invoke_detach(const component_bitset& components, entity e, entity_location location, batch& lifecycle_batch) -> void
 {
     auto& table = _store.catalog.at(location.table);
     components.for_each_set(
-        [this, e, row = location.row, &table, &lifecycle_accumulator](component_bitset::size_type index) {
-            _lifecycle.invoke_detach({lifecycle_accumulator, e, table, row, static_cast<component_index>(index)});
+        [this, e, row = location.row, &table, &lifecycle_batch](component_bitset::size_type index) {
+            _lifecycle.invoke_detach({lifecycle_batch, e, table, row, static_cast<component_index>(index)});
         });
 }
 

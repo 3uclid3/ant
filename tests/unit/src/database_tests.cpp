@@ -211,6 +211,29 @@ TEST_CASE("database::flush: detaching an absent component leaves a rowless entit
     CHECK_FALSE(db.inspect().has<testing::component<0>>(entities.empty));
 }
 
+TEST_CASE("database::flush: detach callbacks record changes for the next round")
+{
+    using scene = testing::scene<"component 1\nentity target 0=42">;
+    using saved = testing::component<1>;
+    database db{scene::make_schema()};
+    const auto entities = scene::setup(testing::database_scene_backend{db});
+    auto changes = db.make_batch();
+
+    db.on_detach<value>([&](entity actual, const value& removed, changeset_of<set_env<saved>> cs) {
+        CHECK_EQ(actual, entities.target);
+        cs.set_env<saved>(removed.value);
+    });
+    db.on_detach<value>([](entity, const value&, env_of<const saved*> env) {
+        CHECK_FALSE(env.has<saved>());
+    });
+
+    db.execute([&](changeset_of<detach<value>> cs) { cs.detach<value>(entities.target); }, changes);
+    db.flush(std::span{&changes, 1});
+
+    REQUIRE(db.inspect().has_env<saved>());
+    CHECK_EQ(db.inspect().get_env<saved>()->value, 42u);
+}
+
 TEST_CASE("database::flush: executes cascading lifecycle changes until empty")
 {
     database db{testing::scene<"component 0 1 2">::make_schema()};

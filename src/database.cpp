@@ -15,7 +15,7 @@ database::database(ant::schema schema)
 
 auto database::make_batch() & noexcept -> batch
 {
-    return batch{schema()};
+    return _store.make_batch();
 }
 
 auto database::flush(std::span<batch> batches) -> void
@@ -32,19 +32,19 @@ auto database::flush(std::span<batch> batches) -> void
     }
 
     detail::change_executor executor(_store, _lifecycle);
-    detail::change_accumulator lifecycle_accumulator(_store.schema);
+    auto lifecycle_batch = make_batch();
 
     while (true)
     {
         detail::coalesced_changes changes = coalescer.coalesce();
-        executor.execute(changes, lifecycle_accumulator);
+        executor.execute(changes, lifecycle_batch);
 
-        if (lifecycle_accumulator.empty())
+        if (lifecycle_batch._accumulator.empty())
         {
             break;
         }
 
-        coalescer.consume(lifecycle_accumulator);
+        coalescer.consume(lifecycle_batch._accumulator);
     }
 }
 
