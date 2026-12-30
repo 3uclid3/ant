@@ -23,8 +23,7 @@ class change_coalescer
 public:
     change_coalescer(const schema& schema, entity_registry& entity_registry, catalog& catalog);
 
-    // Returns true if the input supplied changes for this round.
-    auto consume(change_accumulator& accumulator) -> bool;
+    auto consume(change_accumulator& accumulator) -> void;
     auto coalesce() -> coalesced_changes;
 
 private:

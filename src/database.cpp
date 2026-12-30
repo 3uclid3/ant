@@ -34,11 +34,18 @@ auto database::flush(std::span<batch> batches) -> void
     detail::change_executor executor(_store, _lifecycle);
     auto lifecycle_batch = make_batch();
 
-    do
+    while (true)
     {
         detail::coalesced_changes changes = coalescer.coalesce();
         executor.execute(changes, lifecycle_batch);
-    } while (coalescer.consume(lifecycle_batch._accumulator));
+
+        if (lifecycle_batch._accumulator.empty())
+        {
+            break;
+        }
+
+        coalescer.consume(lifecycle_batch._accumulator);
+    }
 }
 
 } // namespace ant
