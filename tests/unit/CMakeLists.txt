@@ -33,6 +33,7 @@ ant_add_unit_tests(ant_unit
   src/database_tests.cpp
   src/env_tests.cpp
   src/query_tests.cpp
+  src/schema_extension_tests.cpp
   src/schema_tests.cpp
   src/type_indexer_tests.cpp
 )
