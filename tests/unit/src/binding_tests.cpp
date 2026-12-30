@@ -386,7 +386,8 @@ TEST_CASE_FIXTURE(binding_fixture<"component 1 2\nentity initial 0">, "binding::
     storage.envs.set<testing::component<2>>(2);
 
     bool called = false;
-    binding b{storage, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
+    binding b{storage, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env, query_of<const testing::component<1>> empty) {
+                  CHECK(empty.begin() == empty.end());
                   CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
                   changes.set_env<testing::component<1>>(1);
                   env.get<testing::component<2>>().value = 42;
@@ -457,6 +458,20 @@ TEST_CASE_FIXTURE(binding_fixture<"component 1\nentity initial 0">, "binding::in
     b.invoke(pending);
 
     CHECK_EQ(row_count, 2u);
+}
+
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: owns a copy of an lvalue callable")
+{
+    int value = 0;
+    auto counter = [count = 0, &value](env_of<testing::component<0>*>) mutable { value = ++count; };
+    binding bound{storage, counter};
+
+    counter(env_of<testing::component<0>*>{storage.envs});
+    counter(env_of<testing::component<0>*>{storage.envs});
+    REQUIRE_EQ(value, 2);
+
+    bound.invoke(pending);
+    CHECK_EQ(value, 1);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: supports move-only callable state")

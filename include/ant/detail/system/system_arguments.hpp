@@ -1,9 +1,11 @@
 #pragma once
 
+#include <tuple>
+#include <utility>
+
 #include <ant/changeset.hpp>
 #include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/store/store.hpp>
-#include <ant/detail/type_traits/function_traits.hpp>
 #include <ant/detail/type_traits/system_traits.hpp>
 #include <ant/env.hpp>
 #include <ant/query.hpp>
@@ -13,26 +15,23 @@ namespace ant::detail {
 template<typename Signature>
 class system_arguments;
 
+template<typename F, typename... Supplied>
+using system_arguments_for = system_arguments<typename system_traits<F, Supplied...>::injected_parameters>;
+
 template<typename... Parameters>
 class system_arguments<type_list<Parameters...>>
 {
 public:
     template<typename F, typename... Supplied>
-    requires(!system_traits<F, Supplied...>::has_changeset)
-    auto invoke(store& store, F&& func, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
+    requires(!(is_changeset_v<Parameters> || ...))
+    auto invoke(store& store, F&& func, Supplied&&... supplied) -> decltype(auto);
 
     template<typename F, typename... Supplied>
-    requires(system_traits<F, Supplied...>::has_changeset)
-    auto invoke(store& store, F&& func, change_accumulator& accumulator, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
+    auto invoke(store& store, change_accumulator& accumulator, F&& func, Supplied&&... supplied) -> decltype(auto);
 
 private:
-    template<typename F, std::size_t... I, typename... Supplied>
-    requires(!system_traits<F, Supplied...>::has_changeset)
-    auto invoke_impl(store& store, F&& func, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
-
-    template<typename F, std::size_t... I, typename... Supplied>
-    requires(system_traits<F, Supplied...>::has_changeset)
-    auto invoke_impl(store& store, F&& func, change_accumulator& accumulator, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
+    template<typename F, typename Prepare, typename... Supplied>
+    auto invoke_impl(F&& func, Prepare prepare, Supplied&&... supplied) -> decltype(auto);
 
     template<typename T>
     struct argument;
@@ -40,33 +39,25 @@ private:
     template<typename ArgumentSignature>
     struct argument<changeset<ArgumentSignature>>
     {
-        static const bool require_accumulator = true;
-
         auto get(detail::store& store, change_accumulator& accumulator) -> changeset<ArgumentSignature>;
     };
 
     template<typename ArgumentSignature>
     struct argument<env<ArgumentSignature>>
     {
-        static const bool require_accumulator = false;
-
         auto get(detail::store& store) -> env<ArgumentSignature>;
     };
 
     template<typename ArgumentSignature>
     struct argument<query<ArgumentSignature>>
     {
-        static const bool require_accumulator = false;
-
         auto get(detail::store& store) -> query<ArgumentSignature>;
 
         compiled_query<ArgumentSignature> compiled;
     };
 
 private:
-    using arguments = std::tuple<argument<Parameters>...>;
-
-    [[no_unique_address]] arguments _tuple;
+    [[no_unique_address]] std::tuple<argument<Parameters>...> _tuple;
 };
 
 template<typename... Parameters>
@@ -93,50 +84,37 @@ auto system_arguments<type_list<Parameters...>>::argument<query<ArgumentSignatur
 
 template<typename... Parameters>
 template<typename F, typename... Supplied>
-requires(!system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
+requires(!(is_changeset_v<Parameters> || ...))
+auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, Supplied&&... supplied) -> decltype(auto)
 {
-    constexpr auto injected_parameter_count = type_list_size_v<typename system_traits<F, Supplied...>::injected_parameters>;
-    return invoke_impl(store, std::forward<F>(func), std::make_index_sequence<injected_parameter_count>{}, std::forward<Supplied>(supplied)...);
+    return invoke_impl(std::forward<F>(func), [&](auto& arg) { return arg.get(store); }, std::forward<Supplied>(supplied)...);
 }
 
 template<typename... Parameters>
 template<typename F, typename... Supplied>
-requires(system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, change_accumulator& accumulator, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
+auto system_arguments<type_list<Parameters...>>::invoke(store& store, change_accumulator& accumulator, F&& func, Supplied&&... supplied) -> decltype(auto)
 {
-    constexpr auto injected_parameter_count = type_list_size_v<typename system_traits<F, Supplied...>::injected_parameters>;
-    return invoke_impl(store, std::forward<F>(func), accumulator, std::make_index_sequence<injected_parameter_count>{}, std::forward<Supplied>(supplied)...);
-}
-
-template<typename... Parameters>
-template<typename F, std::size_t... I, typename... Supplied>
-requires(!system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& func, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
-{
-    return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
-        auto& parameter = std::get<I>(_tuple);
-        static_assert(!std::tuple_element_t<I, arguments>::require_accumulator);
-        return parameter.get(store);
-    }()...);
-}
-
-template<typename... Parameters>
-template<typename F, std::size_t... I, typename... Supplied>
-requires(system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& func, change_accumulator& accumulator, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
-{
-    return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
-        auto& parameter = std::get<I>(_tuple);
-        if constexpr (std::tuple_element_t<I, arguments>::require_accumulator)
+    auto prepare = [&]<typename T>(argument<T>& arg) {
+        if constexpr (is_changeset_v<T>)
         {
-            return parameter.get(store, accumulator);
+            return arg.get(store, accumulator);
         }
         else
         {
-            return parameter.get(store);
+            return arg.get(store);
         }
-    }()...);
+    };
+    return invoke_impl(std::forward<F>(func), prepare, std::forward<Supplied>(supplied)...);
+}
+
+template<typename... Parameters>
+template<typename F, typename Prepare, typename... Supplied>
+auto system_arguments<type_list<Parameters...>>::invoke_impl(F&& func, Prepare prepare, Supplied&&... supplied) -> decltype(auto)
+{
+    auto call = [&](auto&... args) -> decltype(auto) {
+        return std::forward<F>(func)(std::forward<Supplied>(supplied)..., prepare(args)...);
+    };
+    return std::apply(call, _tuple);
 }
 
 } // namespace ant::detail

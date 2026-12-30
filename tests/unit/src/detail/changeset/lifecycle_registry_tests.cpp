@@ -52,6 +52,22 @@ TEST_CASE_FIXTURE(fixture, "lifecycle_registry: keeps attach and detach callback
     CHECK_EQ(detaches, 1);
 }
 
+TEST_CASE_FIXTURE(fixture, "lifecycle_registry: checks the required environment at each event")
+{
+    int calls = 0;
+    _registry.on_attach<testing::component<0>>(basic_binding<entity, testing::component<0>&>(storage, [&calls](entity, testing::component<0>&, env_of<const testing::component<1>>) {
+        ++calls;
+    }));
+
+    table& target_table = storage.catalog.at(location.table);
+    _registry.invoke_attach<testing::component<0>>(_changes, entities.target, target_table, location.row);
+    CHECK_EQ(calls, 0);
+
+    storage.envs.set<testing::component<1>>();
+    _registry.invoke_attach<testing::component<0>>(_changes, entities.target, target_table, location.row);
+    CHECK_EQ(calls, 1);
+}
+
 TEST_CASE_FIXTURE(fixture, "lifecycle_registry: injects binding arguments")
 {
     entity created{};

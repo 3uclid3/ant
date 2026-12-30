@@ -1,6 +1,6 @@
-// expected-error: Multiple changeset<> arguments found
+// expected-error: Multiple changeset<> parameters found
 
-#include <ant/detail/type_traits/binding_traits.hpp>
+#include <ant/detail/type_traits/system_traits.hpp>
 
 #include <ant.testing/component.hpp>
 #include <ant/changeset.hpp>
@@ -13,7 +13,6 @@ namespace ant::detail { namespace {
 {
 }
 
-using system_binding_traits_t = binding_traits<decltype(system)>;
-static const bool _ = is_binding_changeset_v<system_binding_traits_t::changeset>;
+static_assert(sizeof(system_traits<decltype(system)>) > 0);
 
 }} // namespace ant::detail

@@ -101,6 +101,15 @@ int main()
 }
 ```
 
+Pass a named system or a temporary callable to `db.execute` to run it once
+and forward its result. Supply a batch when the system takes a changeset.
+For repeated calls, `auto bound = db.bind(system);` stores a copy of the
+system and caches its queries. Use `db.bind(std::move(system))` to transfer
+move-only state. Check `bound.is_ready()` for required environment values
+and call `bound.invoke(changes)` with a batch from the same database.
+Declare environment access with an `ant::env_of<...>` parameter so the
+database can supply it at invocation.
+
 ### Relationships
 
 A relationship declares two roles. Here each child has at most one parent,

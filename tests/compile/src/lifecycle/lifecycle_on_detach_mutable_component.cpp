@@ -10,7 +10,8 @@ namespace ant { namespace {
 [[maybe_unused]] auto register_callback() -> void
 {
     database db{testing::scene<"component 0">::make_schema()};
-    db.on_detach<testing::component<0>>([](entity, testing::component<0>&) {});
+    auto callback = [](entity, testing::component<0>&, query_of<const testing::component<0>>) {};
+    db.on_detach<testing::component<0>>(callback);
 }
 
 }} // namespace ant
