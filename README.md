@@ -173,6 +173,19 @@ Use `ant::relation_traits<parenthood>` from `<ant/relation_traits.hpp>` to
 inspect the roles and cardinalities. The declaration syntax in `<ant/rel.hpp>`
 stays the same.
 
+### Type indices
+
+Use `ant::component_indexer::get<age>()` from `<ant/component/component_index.hpp>`
+or `ant::relation_indexer::get<parenthood>()` from `<ant/relation/relation_index.hpp>`.
+Each indexer accepts only types satisfying its corresponding concept and
+returns an `ant::component_index` or `ant::relation_index`, respectively.
+Use `ant::component_indexer::npos` and `ant::relation_indexer::npos` for invalid indices.
+
+For an independent set of indices, include `<ant/type_indexer.hpp>` and
+choose a unique tag, such as `using event_indexer = ant::basic_type_indexer<struct event_tag>;`.
+Each indexer assigns indices on first use. They can vary between runs, so
+avoid storing them in persistent data.
+
 ### Migrating from `ant::change_accumulator`
 
 Replace `ant::change_accumulator changes{db.schema()};` with

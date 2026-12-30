@@ -141,11 +141,11 @@ auto schema::is_defined() const noexcept -> bool
 {
     if constexpr (relation<T>)
     {
-        return is_relation_defined(relation_index_of<T>());
+        return is_relation_defined(relation_indexer::get<T>());
     }
     else
     {
-        return is_component_defined(component_index_of<T>());
+        return is_component_defined(component_indexer::get<T>());
     }
 }
 
@@ -154,11 +154,11 @@ auto schema::meta_of() const noexcept -> std::conditional_t<relation<T>, const r
 {
     if constexpr (relation<T>)
     {
-        return relation_meta_of(relation_index_of<T>());
+        return relation_meta_of(relation_indexer::get<T>());
     }
     else
     {
-        return component_meta_of(component_index_of<T>());
+        return component_meta_of(component_indexer::get<T>());
     }
 }
 

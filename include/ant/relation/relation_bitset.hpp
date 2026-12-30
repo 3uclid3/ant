@@ -27,11 +27,11 @@ template<typename... T>
 constexpr auto relation_bitset_of(type_list<T...>) -> relation_bitset
 {
     relation_index max = 0;
-    ([&max, i = relation_index_of<T>()] { max = std::max(max, i); }(), ...);
+    ([&max, i = relation_indexer::get<T>()] { max = std::max(max, i); }(), ...);
 
     relation_bitset bitset;
     bitset.resize(max + 1);
-    (bitset.set(relation_index_of<T>()), ...);
+    (bitset.set(relation_indexer::get<T>()), ...);
     return bitset;
 }
 

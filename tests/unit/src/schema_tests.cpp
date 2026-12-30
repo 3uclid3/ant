@@ -33,25 +33,25 @@ TEST_CASE("schema: moving a sparse schema preserves relation metadata and revers
     {};
     struct family : rel<one<parent>, many<child>>
     {};
-    const auto gap = relation_index_of<omitted>();
+    const auto gap = relation_indexer::get<omitted>();
     auto types = schema::builder{}.define<family>().build();
     schema moved = std::move(types);
 
     using parents = detail::relation_member<family, parent>;
     using children = detail::relation_member<family, child>;
     CHECK_EQ(moved.relation_count(), 1);
-    CHECK_EQ(moved.relation_range(), relation_index_of<family>() + 1);
+    CHECK_EQ(moved.relation_range(), relation_indexer::get<family>() + 1);
     CHECK_FALSE(moved.is_relation_defined(gap));
     CHECK_EQ(moved.component_count(), 2);
-    CHECK_EQ(moved.component_range(), std::max(component_index_of<parents>(), component_index_of<children>()) + 1);
+    CHECK_EQ(moved.component_range(), std::max(component_indexer::get<parents>(), component_indexer::get<children>()) + 1);
     CHECK_EQ(moved.relation_member_component_bitset(), component_bitset_of<parents, children>());
 
     const auto& meta = moved.meta_of<family>();
-    CHECK_EQ(meta.index, relation_index_of<family>());
+    CHECK_EQ(meta.index, relation_indexer::get<family>());
     CHECK_EQ(meta.first.cardinality, cardinality::one);
     CHECK_EQ(meta.second.cardinality, cardinality::many);
-    CHECK_EQ(meta.first.relation_member, component_index_of<parents>());
-    CHECK_EQ(meta.second.relation_member, component_index_of<children>());
+    CHECK_EQ(meta.first.relation_member, component_indexer::get<parents>());
+    CHECK_EQ(meta.second.relation_member, component_indexer::get<children>());
     CHECK_EQ(&moved.relation_from_member(meta.first.relation_member), &meta);
     CHECK_EQ(&moved.relation_from_member(meta.second.relation_member), &meta);
 }
@@ -66,7 +66,7 @@ TEST_CASE_TEMPLATE("schema::builder::define: store component metadata correctly"
     REQUIRE(built_schema.is_defined<T>());
     const auto& meta = built_schema.meta_of<T>();
 
-    CHECK_EQ(meta.index, component_index_of<T>());
+    CHECK_EQ(meta.index, component_indexer::get<T>());
     CHECK_EQ(meta.size, sizeof(T));
     CHECK_EQ(meta.alignment, alignof(T));
     CHECK_EQ(meta.stride, component_meta::default_stride<T>);

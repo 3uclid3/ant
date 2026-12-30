@@ -1,21 +1,26 @@
 #pragma once
 
-#include <limits>
-
 #include <ant/concepts.hpp>
-#include <ant/detail/component/component_index.hpp>
+#include <ant/type_indexer.hpp>
 
 namespace ant {
 
-using component_index = detail::component_index;
+class component_indexer : private basic_type_indexer<component_indexer>
+{
+public:
+    using basic_type_indexer::index_type;
+    using basic_type_indexer::npos;
 
-inline constexpr component_index component_npos = std::numeric_limits<component_index>::max();
+    template<component T>
+    [[nodiscard]] static auto get() noexcept -> index_type;
+};
+
+using component_index = component_indexer::index_type;
 
 template<component T>
-[[nodiscard]] auto component_index_of() noexcept -> component_index
+auto component_indexer::get() noexcept -> index_type
 {
-    static component_index index = detail::next_component_index();
-    return index;
+    return basic_type_indexer::get<T>();
 }
 
 } // namespace ant

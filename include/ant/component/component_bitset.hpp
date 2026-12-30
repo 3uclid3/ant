@@ -16,11 +16,11 @@ template<typename... T>
 constexpr auto component_bitset_of(type_list<T...>) -> component_bitset
 {
     component_index max = 0;
-    ([&max, i = component_index_of<T>()] { max = std::max(max, i); }(), ...);
+    ([&max, i = component_indexer::get<T>()] { max = std::max(max, i); }(), ...);
 
     component_bitset bitset;
     bitset.resize(max + 1);
-    (bitset.set(component_index_of<T>()), ...);
+    (bitset.set(component_indexer::get<T>()), ...);
     return bitset;
 }
 

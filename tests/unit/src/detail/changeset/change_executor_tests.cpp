@@ -107,7 +107,7 @@ template<std::size_t I>
 auto fixture<Text>::check_component(entity_location loc, std::size_t val) -> void
 {
     const table& t = _catalog.at(loc.table);
-    const std::size_t col = t.column_of(component_index_of<testing::component<I>>());
+    const std::size_t col = t.column_of(component_indexer::get<testing::component<I>>());
 
     CHECK_EQ(t.at<testing::component<I>>(loc.row, col).value, val);
 }
@@ -332,8 +332,8 @@ using single_replacement_fixture = relation_fixture<R"(
 TEST_CASE_FIXTURE(single_replacement_fixture, "change_executor::execute: single replacements target each owner independently")
 {
     const auto& [a, b, first, untouched, last] = entities;
-    changes.relation_one_end_changes.push_back({component_index_of<child_member>(), last, a, replace_parent});
-    changes.relation_one_end_changes.push_back({component_index_of<child_member>(), first, b, replace_parent});
+    changes.relation_one_end_changes.push_back({component_indexer::get<child_member>(), last, a, replace_parent});
+    changes.relation_one_end_changes.push_back({component_indexer::get<child_member>(), first, b, replace_parent});
     REQUIRE_FALSE(changes.empty());
 
     executor.execute(changes, lifecycle_batch);
@@ -360,7 +360,7 @@ using collection_replacement_fixture = relation_fixture<R"(
 TEST_CASE_FIXTURE(collection_replacement_fixture, "change_executor::execute: collection replacements forward all inserts and removals")
 {
     const auto& [a, b, c, d, e, owner] = entities;
-    changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {d, e}, {a, c}, replace_children});
+    changes.relation_many_end_changes.push_back({component_indexer::get<parent_member>(), owner, {d, e}, {a, c}, replace_children});
     REQUIRE_FALSE(changes.empty());
 
     executor.execute(changes, lifecycle_batch);
@@ -384,9 +384,9 @@ using reparenting_fixture = relation_fixture<R"(
 TEST_CASE_FIXTURE(reparenting_fixture, "change_executor::execute: reparenting updates both collections and the single membership")
 {
     const auto& [from, to, moving, staying, sibling] = entities;
-    changes.relation_one_end_changes.push_back({component_index_of<child_member>(), moving, to, replace_parent});
-    changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), from, {}, {moving}, replace_children});
-    changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), to, {moving}, {}, replace_children});
+    changes.relation_one_end_changes.push_back({component_indexer::get<child_member>(), moving, to, replace_parent});
+    changes.relation_many_end_changes.push_back({component_indexer::get<parent_member>(), from, {}, {moving}, replace_children});
+    changes.relation_many_end_changes.push_back({component_indexer::get<parent_member>(), to, {moving}, {}, replace_children});
 
     executor.execute(changes, lifecycle_batch);
 
@@ -414,12 +414,12 @@ TEST_CASE_FIXTURE(single_swap_fixture, "change_executor::execute: replacement su
     coalescer.consume(accumulator);
     changes = coalescer.coalesce();
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<child_member>()});
-    changes.relation_one_end_changes.push_back({component_index_of<child_member>(), owner, b, replace_parent});
+    changes.relation_one_end_changes.push_back({component_indexer::get<child_member>(), owner, b, replace_parent});
 
     executor.execute(changes, lifecycle_batch);
 
     CHECK_FALSE(storage.entities.contains(removed));
-    CHECK(storage.catalog.at(storage.entities.locate(owner).table).components().test(component_index_of<testing::component<0>>()));
+    CHECK(storage.catalog.at(storage.entities.locate(owner).table).components().test(component_indexer::get<testing::component<0>>()));
     CHECK_EQ(related<child_member>(owner), b);
 }
 
@@ -447,7 +447,7 @@ TEST_CASE_FIXTURE(collection_swap_fixture, "change_executor::execute: collection
     coalescer.consume(accumulator);
     changes = coalescer.coalesce();
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<parent_member>()});
-    changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {a}, {b}, replace_children});
+    changes.relation_many_end_changes.push_back({component_indexer::get<parent_member>(), owner, {a}, {b}, replace_children});
 
     executor.execute(changes, lifecycle_batch);
 
@@ -516,8 +516,8 @@ using distinct_relations_fixture = relation_fixture<R"(
 TEST_CASE_FIXTURE(distinct_relations_fixture, "change_executor::execute: distinct relationships on one owner use their own callbacks")
 {
     const auto& [original, new_parent, new_mentor, owner] = entities;
-    changes.relation_one_end_changes.push_back({component_index_of<child_member>(), owner, new_parent, replace_parent});
-    changes.relation_one_end_changes.push_back({component_index_of<mentee_member>(), owner, new_mentor, storage.schema.meta_of<mentorship>().second.vtable.replace});
+    changes.relation_one_end_changes.push_back({component_indexer::get<child_member>(), owner, new_parent, replace_parent});
+    changes.relation_one_end_changes.push_back({component_indexer::get<mentee_member>(), owner, new_mentor, storage.schema.meta_of<mentorship>().second.vtable.replace});
 
     executor.execute(changes, lifecycle_batch);
 
@@ -539,7 +539,7 @@ TEST_CASE_FIXTURE(partner_destruction_fixture, "change_executor::execute: collec
     const auto& [owner, removed, staying] = entities;
 
     changes.destroy_entities.push_back({.entity = removed, .logical_detach_components = component_bitset_of<child_member>()});
-    changes.relation_many_end_changes.push_back({component_index_of<parent_member>(), owner, {}, {removed}, replace_children});
+    changes.relation_many_end_changes.push_back({component_indexer::get<parent_member>(), owner, {}, {removed}, replace_children});
 
     executor.execute(changes, lifecycle_batch);
 

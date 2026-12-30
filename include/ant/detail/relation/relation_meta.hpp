@@ -17,16 +17,16 @@ auto make_relation_meta() noexcept -> relation_meta
     using second = typename relation_traits<T>::second;
 
     return relation_meta{
-        .index = relation_index_of<T>(),
+        .index = relation_indexer::get<T>(),
         .first = relation_end_meta{
             .vtable = relation_end_vtable_of<T, typename first::role>(),
             .cardinality = first::cardinality,
-            .relation_member = component_index_of<relation_member<T, typename first::role>>(),
+            .relation_member = component_indexer::get<relation_member<T, typename first::role>>(),
         },
         .second = relation_end_meta{
             .vtable = relation_end_vtable_of<T, typename second::role>(),
             .cardinality = second::cardinality,
-            .relation_member = component_index_of<relation_member<T, typename second::role>>(),
+            .relation_member = component_indexer::get<relation_member<T, typename second::role>>(),
         },
 #if ANT_RELATION_NAME_ENABLED
         .name = relation_name_of<T>()

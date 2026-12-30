@@ -188,7 +188,7 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one repl
     const auto& update = changes.relation_one_end_changes.front();
     CHECK_EQ(update.owner, entities.a);
     CHECK_EQ(update.partner, entities.second);
-    CHECK_EQ(update.relation_member, component_index_of<driver_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<driver_member>());
     REQUIRE_EQ(changes.entities.size(), 2);
     const auto old = std::ranges::find(changes.entities, entities.b, &coalesced_entity_change::entity);
     REQUIRE_NE(old, changes.entities.end());
@@ -206,7 +206,7 @@ TEST_CASE_FIXTURE(assigned_fixture, "change_coalescer::coalesce: one-to-one repl
     const auto& update = changes.relation_one_end_changes.front();
     CHECK_EQ(update.owner, entities.b);
     CHECK_EQ(update.partner, entities.second);
-    CHECK_EQ(update.relation_member, component_index_of<vehicle_member>());
+    CHECK_EQ(update.relation_member, component_indexer::get<vehicle_member>());
     REQUIRE_EQ(changes.entities.size(), 1);
     CHECK_EQ(construct_member<driver_member>(storage.schema, changes, entities.second).related, entities.b);
 }

@@ -1,23 +1,26 @@
 #pragma once
 
-#include <limits>
-
-#include <ant/detail/relation/relation_index.hpp>
+#include <ant/concepts.hpp>
+#include <ant/type_indexer.hpp>
 
 namespace ant {
 
-using relation_index = detail::relation_index;
-
-inline constexpr relation_index relation_npos = std::numeric_limits<relation_index>::max();
-
-template<typename T>
-[[nodiscard]] auto relation_index_of() noexcept -> relation_index;
-
-template<typename T>
-auto relation_index_of() noexcept -> relation_index
+class relation_indexer : private basic_type_indexer<relation_indexer>
 {
-    static relation_index index = detail::next_relation_index();
-    return index;
+public:
+    using basic_type_indexer::index_type;
+    using basic_type_indexer::npos;
+
+    template<relation T>
+    [[nodiscard]] static auto get() noexcept -> index_type;
+};
+
+using relation_index = relation_indexer::index_type;
+
+template<relation T>
+auto relation_indexer::get() noexcept -> index_type
+{
+    return basic_type_indexer::get<T>();
 }
 
 } // namespace ant

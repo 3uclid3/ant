@@ -69,7 +69,7 @@ auto inspector::has(entity e) const noexcept -> bool
     }
 
     const auto& table = _store.catalog.at(location.table);
-    return table.components().test(component_index_of<T>());
+    return table.components().test(component_indexer::get<T>());
 }
 
 template<component T>
@@ -82,7 +82,7 @@ auto inspector::get(entity e) const noexcept -> const T*
     }
 
     const auto& table = _store.catalog.at(location.table);
-    if (!table.components().test(component_index_of<T>()))
+    if (!table.components().test(component_indexer::get<T>()))
     {
         return nullptr;
     }

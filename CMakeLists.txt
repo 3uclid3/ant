@@ -41,6 +41,7 @@ target_sources(ant
       include/ant/rel.hpp
       include/ant/relation_traits.hpp
       include/ant/schema.hpp
+      include/ant/type_indexer.hpp
       include/ant/type_list.hpp
       include/ant/component/component_bitset.hpp
       include/ant/component/component_index.hpp
@@ -59,7 +60,6 @@ target_sources(ant
       include/ant/detail/changeset/coalesced_change.hpp
       include/ant/detail/changeset/lifecycle_registry.hpp
       include/ant/detail/component/component_construct.hpp
-      include/ant/detail/component/component_index.hpp
       include/ant/detail/component/component_meta.hpp
       include/ant/detail/component/component_vtable.hpp
       include/ant/detail/core/algorithm.hpp
@@ -69,10 +69,8 @@ target_sources(ant
       include/ant/detail/core/dynamic_bitset.hpp
       include/ant/detail/core/memory.hpp
       include/ant/detail/relation/relation_member.hpp
-      include/ant/detail/relation/relation_index.hpp
       include/ant/detail/relation/relation_meta.hpp
       include/ant/detail/relation/relation_vtable.hpp
-      include/ant/detail/core/type_indexer.hpp
       include/ant/detail/store/catalog.hpp
       include/ant/detail/store/entity_location.hpp
       include/ant/detail/store/entity_registry.hpp
@@ -104,10 +102,8 @@ target_sources(ant
     src/detail/changeset/change_coalescer.cpp
     src/detail/changeset/change_executor.cpp
     src/detail/changeset/lifecycle_registry.cpp
-    src/detail/component/component_index.cpp
     src/detail/core/assert.cpp
     src/detail/core/memory.cpp
-    src/detail/relation/relation_index.cpp
     src/detail/store/catalog.cpp
     src/detail/store/entity_registry.cpp
     src/detail/store/env_registry.cpp

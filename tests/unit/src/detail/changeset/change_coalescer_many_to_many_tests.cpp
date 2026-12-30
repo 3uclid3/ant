@@ -52,7 +52,7 @@ auto check_collection_update(const coalesced_changes& changes, entity owner, std
     const auto& updates = changes.relation_many_end_changes;
     const auto it = std::ranges::find(updates, owner, &coalesced_relation_many_end_change::owner);
     REQUIRE_NE(it, updates.end());
-    CHECK_EQ(it->relation_member, component_index_of<Member>());
+    CHECK_EQ(it->relation_member, component_indexer::get<Member>());
     CHECK(std::ranges::is_permutation(it->inserts, inserts));
     CHECK(std::ranges::is_permutation(it->removes, removes));
     CHECK(it->update != nullptr);

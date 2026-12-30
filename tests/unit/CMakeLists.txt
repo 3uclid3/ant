@@ -34,5 +34,6 @@ ant_add_unit_tests(ant_unit
   src/env_tests.cpp
   src/query_tests.cpp
   src/schema_tests.cpp
+  src/type_indexer_tests.cpp
 )
 target_include_directories(ant_unit PRIVATE src)
