@@ -67,8 +67,13 @@ mutation, the system receives a `changeset` exposing only the operations its
 signature declares. Ant never injects a batch or an unrestricted recorder.
 The signature cannot restrict access through captured references.
 
-A changeset borrows the accumulator and database state for the invocation.
-Do not retain it or its copies after the call.
+An injected changeset borrows the accumulator and database state for the
+invocation. Do not retain it or its copies after the call.
+
+The public `changeset` constructor also accepts a `detail::change_accumulator`
+and a `detail::entity_registry` directly. Callers using these internal types
+must supply matching objects and keep both alive for the changeset's lifetime.
+The constructor does not check their association.
 
 The issuing database must outlive the batch. The factory requires a database
 lvalue to prevent issuing a batch from a temporary. Using a batch with a

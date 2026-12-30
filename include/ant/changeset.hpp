@@ -11,20 +11,15 @@
 
 namespace ant {
 
-namespace detail {
-template<typename Signature>
-class system_arguments;
-} // namespace detail
-
 // every change except create is asynchronous
 template<typename Signature>
 class changeset final
 {
-    changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
-
 public:
     using signature_traits = changeset_signature_traits<Signature>;
     using signature = typename signature_traits::signature;
+
+    changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
 
     [[nodiscard]] auto create() -> entity
     requires(signature_traits::can_create);
@@ -67,12 +62,6 @@ public:
     requires(signature_traits::template can_unset_env<Component>);
 
 private:
-    template<typename...>
-    friend class basic_binding;
-
-    template<typename>
-    friend class detail::system_arguments;
-
     detail::change_accumulator* _accumulator{nullptr};
     detail::entity_registry* _entity_registry{nullptr};
 };

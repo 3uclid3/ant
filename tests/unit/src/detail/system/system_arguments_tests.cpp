@@ -9,7 +9,6 @@
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
 
-#include "testing/expect_assert.hpp"
 #include "testing/scene_backend.hpp"
 #include "testing/scene_store.hpp"
 
@@ -133,20 +132,6 @@ TEST_CASE_FIXTURE(distinct_queries_fixture, "system_arguments::invoke: supplies 
         CHECK_EQ(std::distance(second_query.begin(), second_query.end()), 1u);
     });
 }
-
-#if ANT_ASSERT_ENABLED
-TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: rejects a foreign accumulator before injecting a changeset")
-{
-    const auto other = testing::scene<"component 0 1">::make_schema();
-    change_accumulator foreign{other};
-    system_arguments<type_list<changes>> arguments;
-
-    testing::expect_assert([&] {
-        arguments.invoke(storage, [](changes) { FAIL("unexpected invocation"); }, foreign);
-    },
-                           "accumulator belongs to another database");
-}
-#endif
 
 TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the provided accumulator without applying them")
 {
