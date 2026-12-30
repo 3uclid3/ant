@@ -16,7 +16,7 @@ namespace ant::detail {
 class change_accumulator
 {
 public:
-    explicit change_accumulator(const ant::schema& schema);
+    explicit change_accumulator(const ant::schema& schema) noexcept;
 
     change_accumulator(const change_accumulator&) = delete;
     change_accumulator& operator=(const change_accumulator&) = delete;

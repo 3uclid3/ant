@@ -26,7 +26,6 @@ target_sources(ant
       include/ant/assert.hpp
       include/ant/batch.hpp
       include/ant/binding.hpp
-      include/ant/change_accumulator.hpp
       include/ant/changeset.hpp
       include/ant/changeset_fwd.hpp
       include/ant/component.hpp

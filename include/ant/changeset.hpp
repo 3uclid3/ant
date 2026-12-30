@@ -20,6 +20,8 @@ class system_arguments;
 template<typename Signature>
 class changeset final
 {
+    changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
+
 public:
     using signature_traits = changeset_signature_traits<Signature>;
     using signature = typename signature_traits::signature;
@@ -70,8 +72,6 @@ private:
 
     template<typename>
     friend class detail::system_arguments;
-
-    changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
 
     detail::change_accumulator* _accumulator{nullptr};
     detail::entity_registry* _entity_registry{nullptr};

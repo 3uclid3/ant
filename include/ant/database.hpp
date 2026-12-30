@@ -16,10 +16,6 @@
 
 namespace ant {
 
-namespace detail {
-class change_coalescer;
-} // namespace detail
-
 class database
 {
 public:
@@ -33,7 +29,7 @@ public:
 
     auto schema() const noexcept -> const ant::schema&;
     auto inspect() const noexcept -> inspector;
-    [[nodiscard]] auto make_batch() -> batch;
+    [[nodiscard]] auto make_batch() noexcept -> batch;
 
     template<detail::component_type Component, typename T>
     auto on_attach(T&& func) -> void;
@@ -48,17 +44,11 @@ public:
     auto execute(T&& func) -> typename detail::function_traits<T>::return_type;
 
     template<typename T>
-    auto execute(T&& func, change_accumulator& accumulator) -> detail::function_traits<T>::return_type;
-
-    template<typename T>
     auto execute(T&& func, batch& changes) -> detail::function_traits<T>::return_type;
 
     auto flush(std::span<batch> batches) -> void;
-    auto flush(std::span<change_accumulator> accumulators) -> void;
 
 private:
-    auto execute_rounds(detail::change_coalescer& coalescer) -> void;
-
     detail::store _store;
     detail::lifecycle_registry _lifecycle{_store.schema.component_range()};
 };
@@ -98,14 +88,6 @@ auto database::execute(T&& func) -> typename detail::function_traits<T>::return_
 {
     detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
     return arguments.invoke(_store, std::forward<T>(func));
-}
-
-template<typename T>
-auto database::execute(T&& func, change_accumulator& accumulator) -> detail::function_traits<T>::return_type
-{
-    ANT_ASSERT(&accumulator.schema() == &schema(), "accumulator belongs to another database");
-    detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
-    return arguments.invoke(_store, std::forward<T>(func), accumulator);
 }
 
 template<typename T>

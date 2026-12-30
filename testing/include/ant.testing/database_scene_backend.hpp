@@ -24,7 +24,7 @@ public:
 
 private:
     database& _db;
-    change_accumulator _changes;
+    batch _changes;
     std::vector<entity> _entities;
 };
 

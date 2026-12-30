@@ -10,7 +10,7 @@ public:
     batch(const batch&) = delete;
     auto operator=(const batch&) -> batch& = delete;
 
-    batch(batch&& other);
+    batch(batch&& other) noexcept;
     auto operator=(batch&&) -> batch& = delete;
 
 private:
@@ -19,7 +19,7 @@ private:
     template<typename...>
     friend class basic_binding;
 
-    explicit batch(const schema& owner);
+    explicit batch(const schema& owner) noexcept;
 
     detail::change_accumulator _accumulator;
 };

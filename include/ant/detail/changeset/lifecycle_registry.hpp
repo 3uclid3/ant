@@ -68,7 +68,7 @@ auto lifecycle_registry::on_attach(basic_binding<entity, Component&> executable)
     _attach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
         if (executable.is_ready())
         {
-            executable.invoke(event.accumulator, event.target, event.storage.at<Component>(event.row));
+            executable.invoke_lifecycle(event.accumulator, event.target, event.storage.at<Component>(event.row));
         }
     });
 }
@@ -82,7 +82,7 @@ auto lifecycle_registry::on_detach(basic_binding<entity, const Component&> execu
     _detach_fns_per_components[index].emplace_back([executable = std::move(executable)](lifecycle_event event) mutable {
         if (executable.is_ready())
         {
-            executable.invoke(event.accumulator, event.target, std::as_const(event.storage).at<Component>(event.row));
+            executable.invoke_lifecycle(event.accumulator, event.target, std::as_const(event.storage).at<Component>(event.row));
         }
     });
 }

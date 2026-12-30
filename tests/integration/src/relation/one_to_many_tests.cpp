@@ -27,7 +27,7 @@ using children = query_of<join<parenthood, parent>>;
 struct parenthood_fixture
 {
     database db{scene::make_schema()};
-    change_accumulator changes{db.schema()};
+    batch changes = db.make_batch();
     const scene::entities entities = scene::setup(testing::database_scene_backend{db});
 
     auto flush() -> void;
@@ -195,7 +195,7 @@ TEST_CASE_FIXTURE(parenthood_fixture, "one-to-many: destroying the middle of a c
     check_family(entities.owner, {entities.first});
     check_family(entities.first, {entities.second});
 
-    changes.emplace_destroy(entities.first);
+    db.execute([&](changeset_of<destroy> cs) { cs.destroy(entities.first); }, changes);
     flush();
     CHECK_FALSE(db.inspect().contains(entities.first));
     check_family(entities.owner, {});

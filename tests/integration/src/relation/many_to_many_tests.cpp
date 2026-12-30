@@ -25,7 +25,7 @@ using course = enrollment::second_role;
 struct enrollment_fixture
 {
     database db{scene::make_schema()};
-    change_accumulator changes{db.schema()};
+    batch changes = db.make_batch();
     const scene::entities entities = scene::setup(testing::database_scene_backend{db});
 
     auto flush() -> void;

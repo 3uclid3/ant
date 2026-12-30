@@ -4,12 +4,12 @@
 
 namespace ant {
 
-batch::batch(batch&& other)
+batch::batch(batch&& other) noexcept
     : _accumulator(std::exchange(other._accumulator, detail::change_accumulator{other._accumulator.schema()}))
 {
 }
 
-batch::batch(const schema& owner)
+batch::batch(const schema& owner) noexcept
     : _accumulator(owner)
 {
 }

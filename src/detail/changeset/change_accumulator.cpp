@@ -2,7 +2,7 @@
 
 namespace ant::detail {
 
-change_accumulator::change_accumulator(const ant::schema& schema)
+change_accumulator::change_accumulator(const ant::schema& schema) noexcept
     : _schema{&schema}
 {
 }

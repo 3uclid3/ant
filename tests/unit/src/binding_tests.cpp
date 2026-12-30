@@ -13,20 +13,38 @@
 #include <ant.testing/database_scene_backend.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/database.hpp>
-#include <ant/detail/changeset/change_accumulator_consumer.hpp>
 #include <ant/detail/relation/rel_member.hpp>
 #include <ant/relation/relation_bitset.hpp>
-
-#include "testing/scene_backend.hpp"
-#include "testing/scene_store.hpp"
 
 namespace ant { namespace {
 
 template<testing::scene_text Text>
-struct binding_fixture : detail::scene_store<testing::scene<Text>>
+struct binding_fixture
 {
-    change_accumulator accumulator{this->storage.schema};
+    using scene = testing::scene<Text>;
+
+    binding_fixture();
+
+    template<typename T>
+    auto set_environment(unsigned value = T::index) -> void;
+
+    database db{scene::make_schema()};
+    batch pending = db.make_batch();
 };
+
+template<testing::scene_text Text>
+binding_fixture<Text>::binding_fixture()
+{
+    scene::setup(testing::database_scene_backend{db});
+}
+
+template<testing::scene_text Text>
+template<typename T>
+auto binding_fixture<Text>::set_environment(unsigned value) -> void
+{
+    db.execute([&](changeset_of<set_env<T>> cs) { cs.template set_env<T>(value); }, pending);
+    db.flush(std::span{&pending, 1});
+}
 
 using env_fixture = binding_fixture<"component 0 1">;
 
@@ -334,115 +352,119 @@ TEST_CASE_FIXTURE(env_fixture, "binding::invoke: invokes the function")
         called = true;
     };
 
-    binding b{storage, sys};
-    b.invoke(accumulator);
+    auto b = db.bind(sys);
+    b.invoke(pending);
 
     CHECK(called);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when a required env component is missing")
 {
-    binding b{storage, [](env_of<testing::component<0>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>>) {});
 
     CHECK_FALSE(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when all required env components are set")
 {
-    storage.envs.set<testing::component<0>>();
-    storage.envs.set<testing::component<1>>();
+    set_environment<testing::component<0>>();
+    set_environment<testing::component<1>>();
 
-    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>, const testing::component<1>>) {});
 
     CHECK(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: false when any required env component is missing")
 {
-    storage.envs.set<testing::component<0>>();
+    set_environment<testing::component<0>>();
 
-    binding b{storage, [](env_of<testing::component<0>, const testing::component<1>>) {}};
+    auto b = db.bind([](env_of<testing::component<0>, const testing::component<1>>) {});
 
     CHECK_FALSE(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::is_ready: true when an optional env component is missing")
 {
-    binding b{storage, [](env_of<testing::component<0>*>) {}};
+    auto b = db.bind([](env_of<testing::component<0>*>) {});
 
     CHECK(b.is_ready());
 }
 
 TEST_CASE_FIXTURE(binding_fixture<"component 1 2\nentity initial 0">, "binding::invoke: supplies arguments in declared order")
 {
-    storage.envs.set<testing::component<2>>(2);
+    set_environment<testing::component<2>>(2);
 
     bool called = false;
-    binding b{storage, [&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
-                  CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
-                  changes.set_env<testing::component<1>>(1);
-                  env.get<testing::component<2>>().value = 42;
-                  called = true;
-              }};
+    auto b = db.bind([&called](query_of<const testing::component<0>> query, changeset_of<set_env<testing::component<1>>> changes, env_of<testing::component<2>> env) {
+        CHECK_EQ(std::distance(query.begin(), query.end()), 1u);
+        changes.set_env<testing::component<1>>(1);
+        env.get<testing::component<2>>().value = 42;
+        called = true;
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
 
     CHECK(called);
-    REQUIRE_EQ(accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(accumulator)[0]));
-    CHECK_EQ(env_of<const testing::component<2>>{storage.envs}.get<testing::component<2>>().value, 42u);
+    CHECK_FALSE(db.inspect().has_env<testing::component<1>>());
+    db.flush(std::span{&pending, 1});
+    REQUIRE(db.inspect().has_env<testing::component<1>>());
+    CHECK_EQ(db.inspect().get_env<testing::component<1>>()->value, 1u);
+    CHECK_EQ(db.inspect().get_env<testing::component<2>>()->value, 42u);
 }
 
-TEST_CASE_FIXTURE(env_fixture, "basic_binding::invoke: forwards supplied arguments before injected arguments")
+TEST_CASE_FIXTURE(env_fixture, "basic_binding: forwards supplied lifecycle arguments before injected arguments")
 {
     bool called = false;
-    int supplied = 42;
+    using component = testing::component<0>;
+    db.on_attach<component>([&called](entity, component& supplied, env_of<component*> env) {
+        CHECK_EQ(supplied.value, 42u);
+        CHECK_FALSE(env.has<component>());
+        called = true;
+    });
 
-    basic_binding<int> b{storage, [&called](int value, env_of<testing::component<0>*> env) {
-                             CHECK_EQ(value, 42);
-                             CHECK_FALSE(env.has<testing::component<0>>());
-                             called = true;
-                         }};
-
-    b.invoke(accumulator, supplied);
+    db.execute([](changeset_of<create, attach<component>> cs) { cs.attach<component>(cs.create(), 42); }, pending);
+    db.flush(std::span{&pending, 1});
 
     CHECK(called);
 }
 
-TEST_CASE_FIXTURE(env_fixture, "binding::invoke: changeset writes into the provided accumulator")
+TEST_CASE_FIXTURE(env_fixture, "binding::invoke: changeset writes into the provided batch")
 {
-    binding b{storage, [](changeset_of<set_env<testing::component<0>>> changes) {
-                  changes.set_env<testing::component<0>>(42);
-              }};
+    auto b = db.bind([](changeset_of<set_env<testing::component<0>>> changes) {
+        changes.set_env<testing::component<0>>(42);
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
 
-    REQUIRE_EQ(accumulator.size(), 1u);
-    CHECK(std::holds_alternative<detail::set_change>(detail::change_accumulator_consumer::changes(accumulator)[0]));
+    CHECK_FALSE(db.inspect().has_env<testing::component<0>>());
+    db.flush(std::span{&pending, 1});
+    REQUIRE(db.inspect().has_env<testing::component<0>>());
+    CHECK_EQ(db.inspect().get_env<testing::component<0>>()->value, 42u);
 }
 
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: env writes through to the registry")
 {
-    storage.envs.set<testing::component<0>>(1);
+    set_environment<testing::component<0>>(1);
 
-    binding b{storage, [](env_of<testing::component<0>> env) {
-                  env.get<testing::component<0>>().value = 42;
-              }};
+    auto b = db.bind([](env_of<testing::component<0>> env) {
+        env.get<testing::component<0>>().value = 42;
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
 
-    CHECK_EQ(env_of<const testing::component<0>>{storage.envs}.get<testing::component<0>>().value, 42u);
+    CHECK_EQ(db.inspect().get_env<testing::component<0>>()->value, 42u);
 }
 
 TEST_CASE_FIXTURE(binding_fixture<"entity initial 0">, "binding::invoke: compiles query on first invocation")
 {
     std::size_t row_count = 0;
 
-    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = std::distance(query.begin(), query.end());
-              }};
+    auto b = db.bind([&row_count](query_of<const testing::component<0>> query) {
+        row_count = std::distance(query.begin(), query.end());
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
 
     CHECK_EQ(row_count, 1u);
 }
@@ -451,15 +473,15 @@ TEST_CASE_FIXTURE(binding_fixture<"component 1\nentity initial 0">, "binding::in
 {
     std::size_t row_count = 0;
 
-    binding b{storage, [&row_count](query_of<const testing::component<0>> query) {
-                  row_count = std::distance(query.begin(), query.end());
-              }};
+    auto b = db.bind([&row_count](query_of<const testing::component<0>> query) {
+        row_count = std::distance(query.begin(), query.end());
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
     REQUIRE_EQ(row_count, 1u);
 
-    testing::scene<"entity added 0 1">::setup(detail::scene_backend{storage.schema, storage.entities, storage.catalog});
-    b.invoke(accumulator);
+    testing::scene<"entity added 0 1">::setup(testing::database_scene_backend{db});
+    b.invoke(pending);
 
     CHECK_EQ(row_count, 2u);
 }
@@ -477,7 +499,7 @@ TEST_CASE("binding::invoke: cached nested joins follow link changes between invo
     using families = query_of<join<parenthood, child, join<parenthood, child>>>;
     database db{scene::make_schema()};
     const auto entities = scene::setup(testing::database_scene_backend{db});
-    change_accumulator changes{db.schema()};
+    batch changes = db.make_batch();
     std::size_t root_count = 0;
     std::vector<entity> leaves;
     auto collect = db.bind([&](families roots) {
@@ -501,21 +523,33 @@ TEST_CASE("binding::invoke: cached nested joins follow link changes between invo
     CHECK_EQ(root_count, 0u);
     CHECK(leaves.empty());
 
-    changes.emplace_link<parenthood, parent, child>(entities.root, entities.middle);
-    changes.emplace_link<parenthood, parent, child>(entities.middle, entities.first);
+    db.execute(
+        [&](changeset_of<link<parenthood>> cs) {
+            cs.link<parenthood, parent, child>(entities.root, entities.middle);
+            cs.link<parenthood, parent, child>(entities.middle, entities.first);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
     collect.invoke(changes);
     CHECK_EQ(root_count, 1u);
     CHECK_EQ(leaves, std::vector{entities.first});
 
-    changes.emplace_link<parenthood, parent, child>(entities.middle, entities.second);
+    db.execute(
+        [&](changeset_of<link<parenthood>> cs) {
+            cs.link<parenthood, parent, child>(entities.middle, entities.second);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
     collect.invoke(changes);
     CHECK_EQ(root_count, 1u);
     CHECK(std::ranges::is_permutation(leaves, std::array{entities.first, entities.second}));
 
-    changes.emplace_unlink<parenthood, parent, child>(entities.middle, entities.first);
-    changes.emplace_unlink<parenthood, parent, child>(entities.middle, entities.second);
+    db.execute(
+        [&](changeset_of<unlink<parenthood>> cs) {
+            cs.unlink<parenthood, parent, child>(entities.middle, entities.first);
+            cs.unlink<parenthood, parent, child>(entities.middle, entities.second);
+        },
+        changes);
     db.flush(std::span{&changes, 1});
     collect.invoke(changes);
     CHECK_EQ(root_count, 0u);
@@ -525,14 +559,14 @@ TEST_CASE("binding::invoke: cached nested joins follow link changes between invo
 TEST_CASE_FIXTURE(env_fixture, "binding::invoke: supports move-only callable state")
 {
     int value = 0;
-    binding b{storage, [state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
-                  value = ++*state;
-              }};
+    auto b = db.bind([state = std::make_unique<int>(0), &value](env_of<testing::component<0>*>) mutable {
+        value = ++*state;
+    });
 
-    b.invoke(accumulator);
+    b.invoke(pending);
     CHECK_EQ(value, 1);
 
-    b.invoke(accumulator);
+    b.invoke(pending);
     CHECK_EQ(value, 2);
 }
 
@@ -544,16 +578,16 @@ TEST_CASE_FIXTURE(env_fixture, "binding: is movable and non-copyable")
     static_assert(!std::is_copy_assignable_v<binding>);
 
     int calls = 0;
-    binding source{storage, [&calls](env_of<testing::component<0>*>) {
-                       ++calls;
-                   }};
+    auto source = db.bind([&calls](env_of<testing::component<0>*>) {
+        ++calls;
+    });
 
     binding moved(std::move(source));
-    moved.invoke(accumulator);
+    moved.invoke(pending);
 
-    binding assigned{storage, [](env_of<testing::component<0>*>) {}};
+    auto assigned = db.bind([](env_of<testing::component<0>*>) {});
     assigned = std::move(moved);
-    assigned.invoke(accumulator);
+    assigned.invoke(pending);
 
     CHECK_EQ(calls, 2);
 }

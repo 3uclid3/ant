@@ -14,9 +14,8 @@ class schema;
 
 namespace detail {
 
-class change_accumulator;
-
 class catalog;
+class change_accumulator;
 class entity_registry;
 
 class change_coalescer
