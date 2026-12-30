@@ -1,6 +1,7 @@
 #pragma once
 
 #include <concepts>
+#include <span>
 #include <utility>
 
 #include <ant/detail/changeset/change.hpp>
@@ -50,6 +51,9 @@ public:
 
     auto empty() const noexcept -> bool;
     auto size() const noexcept -> std::size_t;
+    auto changes() const noexcept -> std::span<const change>;
+    auto changes() noexcept -> std::span<change>;
+    auto clear() noexcept -> void;
 
 private:
     template<typename Change, typename Rel, typename FirstRole>
@@ -57,8 +61,6 @@ private:
 
     const ant::schema* _schema;
     vector<change> _buffer;
-
-    friend class change_accumulator_consumer;
 };
 
 template<component_type Component, typename... Args>

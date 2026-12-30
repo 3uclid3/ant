@@ -27,4 +27,19 @@ auto change_accumulator::size() const noexcept -> std::size_t
     return _buffer.size();
 }
 
+auto change_accumulator::changes() const noexcept -> std::span<const change>
+{
+    return _buffer;
+}
+
+auto change_accumulator::changes() noexcept -> std::span<change>
+{
+    return _buffer;
+}
+
+auto change_accumulator::clear() noexcept -> void
+{
+    _buffer.clear();
+}
+
 } // namespace ant::detail

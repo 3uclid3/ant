@@ -53,7 +53,6 @@ target_sources(ant
       include/ant/relation/relation_name.hpp
       include/ant/detail/changeset/change.hpp
       include/ant/detail/changeset/change_accumulator.hpp
-      include/ant/detail/changeset/change_accumulator_consumer.hpp
       include/ant/detail/changeset/change_coalescer.hpp
       include/ant/detail/changeset/change_executor.hpp
       include/ant/detail/changeset/coalesced_change.hpp
@@ -102,7 +101,6 @@ target_sources(ant
       include/ant/signature/query_signature_traits.hpp
   PRIVATE
     src/detail/changeset/change_accumulator.cpp
-    src/detail/changeset/change_accumulator_consumer.cpp
     src/detail/changeset/change_coalescer.cpp
     src/detail/changeset/change_executor.cpp
     src/detail/changeset/lifecycle_registry.cpp
