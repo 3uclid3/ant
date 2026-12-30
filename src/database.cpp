@@ -18,6 +18,21 @@ auto database::make_batch() -> batch
     return batch{schema()};
 }
 
+auto database::flush(std::span<batch> batches) -> void
+{
+    ANT_ASSERT(std::ranges::all_of(batches, [this](const batch& changes) {
+                   return &changes._accumulator.schema() == &schema();
+               }),
+               "batch belongs to another database");
+
+    detail::change_coalescer coalescer(_store.schema, _store.entities, _store.catalog);
+    for (batch& changes : batches)
+    {
+        coalescer.consume(changes._accumulator);
+    }
+    execute_rounds(coalescer);
+}
+
 auto database::flush(std::span<change_accumulator> accumulators) -> void
 {
     // Validate the entire batch before consuming any pending constructors.
@@ -33,8 +48,13 @@ auto database::flush(std::span<change_accumulator> accumulators) -> void
         coalescer.consume(accumulator);
     }
 
+    execute_rounds(coalescer);
+}
+
+auto database::execute_rounds(detail::change_coalescer& coalescer) -> void
+{
     detail::change_executor executor(_store, _lifecycle);
-    change_accumulator lifecycle_accumulator(_store.schema);
+    detail::change_accumulator lifecycle_accumulator(_store.schema);
 
     while (true)
     {

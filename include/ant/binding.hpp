@@ -2,6 +2,7 @@
 
 #include <functional>
 
+#include <ant/batch.hpp>
 #include <ant/change_accumulator.hpp>
 #include <ant/changeset.hpp>
 #include <ant/component.hpp>
@@ -93,6 +94,7 @@ public:
 
     auto is_ready() const noexcept -> bool;
     auto invoke(change_accumulator& accumulator, Supplied... supplied) -> void;
+    auto invoke(batch& changes, Supplied... supplied) -> void;
     auto descriptor() const noexcept -> const binding_descriptor&;
 
 private:
@@ -312,6 +314,13 @@ auto basic_binding<Supplied...>::invoke(change_accumulator& accumulator, Supplie
 {
     ANT_ASSERT(&accumulator.schema() == &_store->schema, "accumulator belongs to another database");
     _fn(*_store, accumulator, std::forward<Supplied>(supplied)...);
+}
+
+template<typename... Supplied>
+auto basic_binding<Supplied...>::invoke(batch& changes, Supplied... supplied) -> void
+{
+    ANT_ASSERT(&changes._accumulator.schema() == &_store->schema, "batch belongs to another database");
+    _fn(*_store, changes._accumulator, std::forward<Supplied>(supplied)...);
 }
 
 template<typename... Supplied>
