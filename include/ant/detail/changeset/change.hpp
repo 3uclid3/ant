@@ -4,7 +4,7 @@
 
 #include <ant/detail/component/component_construct.hpp>
 #include <ant/entity.hpp>
-#include <ant/rel_traits.hpp>
+#include <ant/relation_traits.hpp>
 
 namespace ant {
 

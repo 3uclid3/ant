@@ -24,11 +24,11 @@ template<typename Signature>
 class compiled_query;
 } // namespace detail
 
-template<typename Signature, typename Rel, typename Role>
+template<typename Signature, typename Relation, typename Role>
 using query_join_type_of = std::conditional_t<
-    detail::is_cardinality_one_v<Rel, Role>,
-    query_row<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>,
-    query_rows<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>>;
+    detail::is_cardinality_one_v<Relation, Role>,
+    query_row<typename query_signature_traits<Signature>::template joined_signature_of<Relation, Role>>,
+    query_rows<typename query_signature_traits<Signature>::template joined_signature_of<Relation, Role>>>;
 
 template<typename Signature>
 class query final
@@ -183,9 +183,9 @@ public:
     requires(signature_traits::template is_optional<T> || signature_traits::template is_optional<const T>)
     auto has() const noexcept -> bool;
 
-    template<typename Rel, typename Role>
-    requires(signature_traits::template is_joined<Rel, Role>)
-    auto join() noexcept -> query_join_type_of<signature, Rel, Role>;
+    template<typename Relation, typename Role>
+    requires(signature_traits::template is_joined<Relation, Role>)
+    auto join() noexcept -> query_join_type_of<signature, Relation, Role>;
 
 private:
     query_row(detail::query_cursor cursor, detail::query_layout_view<Signature> layout) noexcept;
@@ -440,16 +440,16 @@ auto query_row<Signature>::has() const noexcept -> bool
 }
 
 template<typename Signature>
-template<typename Rel, typename Role>
-requires(query_row<Signature>::signature_traits::template is_joined<Rel, Role>)
-auto query_row<Signature>::join() noexcept -> query_join_type_of<signature, Rel, Role>
+template<typename Relation, typename Role>
+requires(query_row<Signature>::signature_traits::template is_joined<Relation, Role>)
+auto query_row<Signature>::join() noexcept -> query_join_type_of<signature, Relation, Role>
 {
-    using sub_row_signature = signature_traits::template joined_signature_of<Rel, Role>;
-    using member_type = detail::rel_member<Rel, typename rel_traits<Rel>::template opposite_end<Role>::role>;
+    using sub_row_signature = signature_traits::template joined_signature_of<Relation, Role>;
+    using member_type = detail::relation_member<Relation, typename relation_traits<Relation>::template opposite_end<Role>::role>;
     const auto& member = _cursor.table().template at<member_type>(_cursor.row_index(), _layout.template column<member_type>(_cursor.table_index()));
-    const auto child_layout = _layout.template sublayout<Rel, Role>();
+    const auto child_layout = _layout.template sublayout<Relation, Role>();
 
-    if constexpr (rel_traits<Rel>::template end<Role>::cardinality == cardinality::one)
+    if constexpr (relation_traits<Relation>::template end<Role>::cardinality == cardinality::one)
     {
         auto cursor = detail::query_cursor{child_layout.tables(), member.related};
         ANT_ASSERT(cursor.is_valid(), "A qualified single join must contain its related entity");

@@ -49,7 +49,7 @@ auto scene_backend::build(std::span<entity> entities) -> void
         {
             partners.push_back(entities[index]);
         }
-        const auto& meta = _types.component_meta_of(m.end->rel_member);
+        const auto& meta = _types.component_meta_of(m.end->relation_member);
         _rows[m.owner].push_back(m.end->vtable.construct(meta, partners));
     }
 

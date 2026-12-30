@@ -7,9 +7,9 @@
 
 #include <ant/detail/component/component_construct.hpp>
 #include <ant/detail/core/containers.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 #include <ant/detail/store/table.hpp>
-#include <ant/detail/type_traits/rel_traits_impl.hpp>
+#include <ant/relation_traits.hpp>
 
 namespace ant::detail {
 
@@ -32,7 +32,7 @@ struct relation_end_vtable
     replace_fn replace;
 };
 
-template<typename Rel, typename Role>
+template<typename Relation, typename Role>
 auto relation_end_vtable_of() -> relation_end_vtable;
 
 inline auto relation_end_vtable::construct(const component_meta& meta, std::span<const entity> partners) const -> component_construct
@@ -46,10 +46,10 @@ inline auto relation_end_vtable::construct(const component_meta& meta, std::span
     return construct_many(meta, vector<entity>(std::from_range, partners));
 }
 
-template<typename Rel, typename Role>
+template<typename Relation, typename Role>
 auto relation_end_vtable_of() -> relation_end_vtable
 {
-    using traits = rel_traits<Rel>;
+    using traits = relation_traits<Relation>;
     using opposite_end = traits::template opposite_end<Role>;
 
     if constexpr (opposite_end::cardinality == cardinality::one)
@@ -58,16 +58,16 @@ auto relation_end_vtable_of() -> relation_end_vtable
             .construct_one = [](const component_meta& meta, entity partner) -> component_construct {
                 return component_construct{
                     .fn = [partner](void* ptr) -> void {
-                        new (ptr) rel_member<Rel, Role>{partner};
+                        new (ptr) relation_member<Relation, Role>{partner};
                     },
                     .meta = &meta};
             },
             .read = [](const table& source, std::size_t row) -> std::span<const entity> {
-                return std::span{&source.at<rel_member<Rel, Role>>(row).related, 1};
+                return std::span{&source.at<relation_member<Relation, Role>>(row).related, 1};
             },
             .replace = [](table& target, std::size_t row, std::span<const entity> inserts, std::span<const entity>) -> void {
                 ANT_ASSERT(inserts.size() == 1, "only 'insert' is supported for cardinality::one");
-                auto& member = target.at<rel_member<Rel, Role>>(row);
+                auto& member = target.at<relation_member<Relation, Role>>(row);
                 member.related = inserts[0];
             },
         };
@@ -78,15 +78,15 @@ auto relation_end_vtable_of() -> relation_end_vtable
             .construct_many = [](const component_meta& meta, vector<entity>&& partners) -> component_construct {
                 return component_construct{
                     .fn = [related = std::move(partners)](void* ptr) mutable -> void {
-                        new (ptr) rel_member<Rel, Role>{std::move(related)};
+                        new (ptr) relation_member<Relation, Role>{std::move(related)};
                     },
                     .meta = &meta};
             },
             .read = [](const table& source, std::size_t row) -> std::span<const entity> {
-                return source.at<rel_member<Rel, Role>>(row).related;
+                return source.at<relation_member<Relation, Role>>(row).related;
             },
             .replace = [](table& target, std::size_t row, std::span<const entity> inserts, std::span<const entity> removes) -> void {
-                auto& member = target.at<rel_member<Rel, Role>>(row);
+                auto& member = target.at<relation_member<Relation, Role>>(row);
                 if (removes.size() >= relation_lookup_threshold)
                 {
                     const unordered_set<entity> removed(removes.begin(), removes.end(), removes.size());

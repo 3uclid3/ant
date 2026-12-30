@@ -8,7 +8,7 @@
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 
 #include "testing/scene_store.hpp"
 
@@ -27,8 +27,8 @@ inline constexpr testing::scene_text parenthood_schema{"relation parenthood one:
 using parenthood = testing::scene<parenthood_schema>::relation<"parenthood">;
 using parent = testing::scene<parenthood_schema>::role<"parent">;
 using child = testing::scene<parenthood_schema>::role<"child">;
-using parent_member = rel_member<parenthood, parent>;
-using child_member = rel_member<parenthood, child>;
+using parent_member = relation_member<parenthood, parent>;
+using child_member = relation_member<parenthood, child>;
 
 template<testing::scene_text Text>
 using parenthood_fixture = coalescer_fixture<testing::scene<parenthood_schema + Text>>;

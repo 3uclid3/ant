@@ -7,7 +7,7 @@
 
 #include <ant.testing/scene.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 
 #include "coalescer_fixture.hpp"
 
@@ -17,8 +17,8 @@ constexpr testing::scene_text enrollment_schema{"relation enrollment many:studen
 using enrollment = testing::scene<enrollment_schema>::relation<"enrollment">;
 using student = enrollment::first_role;
 using course = enrollment::second_role;
-using student_member = rel_member<enrollment, student>;
-using course_member = rel_member<enrollment, course>;
+using student_member = relation_member<enrollment, student>;
+using course_member = relation_member<enrollment, course>;
 
 template<testing::scene_text Text>
 using enrollment_fixture = coalescer_fixture<testing::scene<enrollment_schema + Text>>;
@@ -52,7 +52,7 @@ auto check_collection_update(const coalesced_changes& changes, entity owner, std
     const auto& updates = changes.relation_many_end_changes;
     const auto it = std::ranges::find(updates, owner, &coalesced_relation_many_end_change::owner);
     REQUIRE_NE(it, updates.end());
-    CHECK_EQ(it->rel_member, component_index_of<Member>());
+    CHECK_EQ(it->relation_member, component_index_of<Member>());
     CHECK(std::ranges::is_permutation(it->inserts, inserts));
     CHECK(std::ranges::is_permutation(it->removes, removes));
     CHECK(it->update != nullptr);

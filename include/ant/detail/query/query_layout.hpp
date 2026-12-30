@@ -13,7 +13,7 @@ template<typename Join>
 struct query_join_member
 {
     using traits = query_join_signature_traits<Join>;
-    using type = rel_member<typename traits::rel, typename rel_traits<typename traits::rel>::template opposite_end<typename traits::role>::role>;
+    using type = relation_member<typename traits::relation, typename relation_traits<typename traits::relation>::template opposite_end<typename traits::role>::role>;
 };
 
 template<typename Signature>
@@ -26,7 +26,7 @@ struct query_layout_part
 };
 
 template<typename Signature, typename Joined>
-static constexpr std::size_t query_layout_part_index_of = 1 + query_signature_traits<Signature>::template joined_index_of<typename query_join_signature_traits<Joined>::rel, typename query_join_signature_traits<Joined>::role>;
+static constexpr std::size_t query_layout_part_index_of = 1 + query_signature_traits<Signature>::template joined_index_of<typename query_join_signature_traits<Joined>::relation, typename query_join_signature_traits<Joined>::role>;
 
 template<typename Signature>
 static constexpr std::size_t query_layout_part_count_of = 1 + type_list_size_v<typename query_signature_traits<Signature>::flatten_joined>;
@@ -55,8 +55,8 @@ public:
     template<typename Type>
     auto column(std::size_t table_index) const noexcept -> std::size_t;
 
-    template<typename Rel, typename Role>
-    auto sublayout() const noexcept -> query_layout_view<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>;
+    template<typename Relation, typename Role>
+    auto sublayout() const noexcept -> query_layout_view<typename query_signature_traits<Signature>::template joined_signature_of<Relation, Role>>;
 
 private:
     std::span<const query_layout_part, query_layout_part_count_of<Signature>> _parts;
@@ -101,11 +101,11 @@ auto query_layout_view<Signature>::column(std::size_t table_index) const noexcep
 }
 
 template<typename Signature>
-template<typename Rel, typename Role>
-auto query_layout_view<Signature>::sublayout() const noexcept -> query_layout_view<typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>>
+template<typename Relation, typename Role>
+auto query_layout_view<Signature>::sublayout() const noexcept -> query_layout_view<typename query_signature_traits<Signature>::template joined_signature_of<Relation, Role>>
 {
-    using joined = typename query_signature_traits<Signature>::template joined_of<Rel, Role>;
-    using signature = typename query_signature_traits<Signature>::template joined_signature_of<Rel, Role>;
+    using joined = typename query_signature_traits<Signature>::template joined_of<Relation, Role>;
+    using signature = typename query_signature_traits<Signature>::template joined_signature_of<Relation, Role>;
 
     return query_layout_view<signature>(_parts.template subspan<query_layout_part_index_of<Signature, joined>, query_layout_part_count_of<signature>>());
 }
@@ -169,7 +169,7 @@ auto query_layout<Signature>::build_joined(catalog& c, type_list<J...>) -> void
         using traits = query_join_signature_traits<J>;
         using part_signature = typename traits::signature;
         // The related endpoint always carries its reciprocal membership, even for an unfiltered join.
-        using reciprocal = rel_member<typename traits::rel, typename traits::role>;
+        using reciprocal = relation_member<typename traits::relation, typename traits::role>;
         build_part<part_signature, type_list<reciprocal>>(_parts[i++], c, query_layout_ordered_types_t<part_signature>{});
     }(),
      ...);

@@ -83,8 +83,8 @@ TEST_CASE("scene: links construct both memberships alongside indexed components"
     )">;
     auto [storage, entities] = scene_store<description>{};
     using family = description::relation<"family">;
-    using children = rel_member<family, family::first_role>;
-    using owner = rel_member<family, family::second_role>;
+    using children = relation_member<family, family::first_role>;
+    using owner = relation_member<family, family::second_role>;
     const auto loc = storage.entities.locate(entities.root);
     const auto& table = storage.catalog.at(loc.table);
     CHECK_EQ(table.at<component<1>>(loc.row).value, 9);
@@ -112,8 +112,8 @@ TEST_CASE("scene: relation names select independent memberships on the same enti
     using pairing = description::relation<"pairing">;
     const auto loc = storage.entities.locate(entities.a);
     const auto& table = storage.catalog.at(loc.table);
-    using partner = rel_member<pairing, pairing::first_role>;
-    using owner = rel_member<family, family::second_role>;
+    using partner = relation_member<pairing, pairing::first_role>;
+    using owner = relation_member<family, family::second_role>;
     CHECK_EQ(table.at<partner>(loc.row).related, entities.b);
     CHECK_EQ(table.at<owner>(loc.row).related, entities.c);
 }
@@ -167,7 +167,7 @@ TEST_CASE("scene_backend: a link targets the named relation when roles are share
     )">;
     auto [storage, entities] = scene_store<description>{};
     using Family = description::relation<"family">;
-    using member = rel_member<Family, Family::second_role>;
+    using member = relation_member<Family, Family::second_role>;
     const auto loc = storage.entities.locate(entities.b);
     CHECK_EQ(storage.catalog.at(loc.table).at<member>(loc.row).related, entities.a);
 }
@@ -185,8 +185,8 @@ TEST_CASE("scene: a many-to-one declaration collects the first role on the secon
     auto [storage, entities] = scene_store<description>{};
 
     using employment = description::relation<"employment">;
-    using workers = rel_member<employment, employment::second_role>;
-    using employer = rel_member<employment, employment::first_role>;
+    using workers = relation_member<employment, employment::second_role>;
+    using employer = relation_member<employment, employment::first_role>;
     const auto company = storage.entities.locate(entities.company);
     CHECK(std::ranges::equal(storage.catalog.at(company.table).at<workers>(company.row).related, std::array{entities.alice, entities.bob}));
     const auto alice = storage.entities.locate(entities.alice);
@@ -197,8 +197,8 @@ TEST_CASE("scene: many-to-many declarations collect partners at both ends")
 {
     constexpr scene_text declaration{"relation enrollment many:student many:course\n"};
     using enrollment = scene<declaration>::relation<"enrollment">;
-    using courses = rel_member<enrollment, enrollment::first_role>;
-    using students = rel_member<enrollment, enrollment::second_role>;
+    using courses = relation_member<enrollment, enrollment::first_role>;
+    using students = relation_member<enrollment, enrollment::second_role>;
     using description = scene<declaration + scene_text{R"(
         entity alice
         entity bob

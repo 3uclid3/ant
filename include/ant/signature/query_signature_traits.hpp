@@ -21,15 +21,15 @@ struct query_signature_traits<query_signature<Parameters...>>
 
     using flatten_joined = detail::flatten_joined_t<joined>;
 
-    template<typename Rel, typename Role>
-    using joined_of = detail::join_of<joined, Rel, Role>;
+    template<typename Relation, typename Role>
+    using joined_of = detail::join_of<joined, Relation, Role>;
 
-    template<typename Rel, typename Role>
-    using joined_signature_of = detail::join_signature_of<joined, Rel, Role>;
+    template<typename Relation, typename Role>
+    using joined_signature_of = detail::join_signature_of<joined, Relation, Role>;
 
     // Zero-based index in flatten_joined, or type_list_npos_v if absent locally.
-    template<typename Rel, typename Role>
-    static constexpr std::size_t joined_index_of = detail::join_index_of_v<joined, Rel, Role>;
+    template<typename Relation, typename Role>
+    static constexpr std::size_t joined_index_of = detail::join_index_of_v<joined, Relation, Role>;
 
     template<typename T>
     static constexpr bool is_required = type_list_contains_v<T, required>;
@@ -37,8 +37,8 @@ struct query_signature_traits<query_signature<Parameters...>>
     template<typename T>
     static constexpr bool is_optional = type_list_contains_v<T, optional>;
 
-    template<typename Rel, typename Role>
-    static constexpr bool is_joined = type_list_contains_v<type_list<Rel, Role>, type_list_transform_t<detail::remove_joined_parameters, joined>>;
+    template<typename Relation, typename Role>
+    static constexpr bool is_joined = type_list_contains_v<type_list<Relation, Role>, type_list_transform_t<detail::remove_joined_parameters, joined>>;
 
     template<typename T>
     static constexpr bool is_excluded = type_list_contains_v<std::remove_const_t<T>, excluded>;
@@ -49,8 +49,8 @@ struct query_signature_traits<query_signature<Parameters...>>
                   "query_signature_traits: duplicate parameter(s) in signature");
     static_assert(detail::has_unique_component_types_v<required, optional>,
                   "query_signature_traits: duplicate type(s) with different access type in signature");
-    static_assert(detail::has_unique_joined_rels_v<joined>,
-                  "query_signature_traits: duplicate rel+role pair with different parameters in signature");
+    static_assert(detail::has_unique_joined_relations_v<joined>,
+                  "query_signature_traits: duplicate relation+role pair with different parameters in signature");
 };
 
 } // namespace ant

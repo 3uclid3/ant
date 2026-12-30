@@ -33,7 +33,7 @@ using update_relation_fn = void (*)(table&, std::size_t, std::span<const entity>
 
 struct coalesced_relation_one_end_change
 {
-    component_index rel_member;
+    component_index relation_member;
     entity owner;
 
     entity partner;
@@ -42,7 +42,7 @@ struct coalesced_relation_one_end_change
 
 struct coalesced_relation_many_end_change
 {
-    component_index rel_member;
+    component_index relation_member;
     entity owner;
 
     vector<entity> inserts;

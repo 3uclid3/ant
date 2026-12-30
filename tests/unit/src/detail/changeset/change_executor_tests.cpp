@@ -12,7 +12,7 @@
 #include <ant/detail/changeset/change_coalescer.hpp>
 #include <ant/detail/changeset/coalesced_change.hpp>
 #include <ant/detail/changeset/lifecycle_registry.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 #include <ant/detail/store/catalog.hpp>
 #include <ant/detail/store/entity_registry.hpp>
 #include <ant/detail/store/env_registry.hpp>
@@ -145,9 +145,9 @@ using parent = definitions::role<"parent">;
 using child = definitions::role<"child">;
 using mentee = definitions::role<"mentee">;
 
-using mentee_member = rel_member<mentorship, mentee>;
-using child_member = rel_member<parenthood, child>;
-using parent_member = rel_member<parenthood, parent>;
+using mentee_member = relation_member<mentorship, mentee>;
+using child_member = relation_member<parenthood, child>;
+using parent_member = relation_member<parenthood, parent>;
 
 template<testing::scene_text Text>
 struct relation_fixture : scene_store<testing::scene<relations + Text>>
@@ -462,8 +462,8 @@ TEST_CASE("change_executor::execute: large many-to-many removals and reinsertion
     using enrollment = testing::scene<text>::relation<"enrollment">;
     using student = enrollment::first_role;
     using course = enrollment::second_role;
-    using student_member = rel_member<enrollment, student>;
-    using course_member = rel_member<enrollment, course>;
+    using student_member = relation_member<enrollment, student>;
+    using course_member = relation_member<enrollment, course>;
     relation_fixture<text> ctx;
     change_coalescer coalescer{ctx.storage.schema, ctx.storage.entities, ctx.storage.catalog};
     const auto execute = [&] {

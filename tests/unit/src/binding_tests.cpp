@@ -9,7 +9,7 @@
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
 #include <ant/batch.hpp>
-#include <ant/detail/relation/rel_member.hpp>
+#include <ant/detail/relation/relation_member.hpp>
 #include <ant/relation/relation_bitset.hpp>
 
 #include "testing/expect_assert.hpp"
@@ -34,8 +34,8 @@ using parenthood = relationships::relation<"parenthood">;
 using employment = relationships::relation<"employment">;
 using child = parenthood::second_role;
 using company = employment::second_role;
-using children_membership = detail::rel_member<parenthood, parenthood::first_role>;
-using company_membership = detail::rel_member<employment, employment::first_role>;
+using children_membership = detail::relation_member<parenthood, parenthood::first_role>;
+using company_membership = detail::relation_member<employment, employment::first_role>;
 
 TEST_CASE("binding_descriptor::ctor: default is invalid")
 {

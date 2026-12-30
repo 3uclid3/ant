@@ -2,17 +2,18 @@
 
 #include <type_traits>
 
-#include <ant/detail/type_traits/rel_traits_impl.hpp>
+#include <ant/concepts.hpp>
+#include <ant/detail/type_traits/relation_traits_impl.hpp>
 #include <ant/rel.hpp>
 
 namespace ant {
 
-template<typename Rel>
-struct rel_traits : rel_traits<detail::rel_base_of_t<Rel>>
+template<typename Relation>
+struct relation_traits : relation_traits<detail::relation_base_of_t<std::remove_cvref_t<Relation>>>
 {};
 
 template<typename First, typename Second>
-struct rel_traits<rel<First, Second>>
+struct relation_traits<rel<First, Second>>
 {
     using base = rel<First, Second>;
 
@@ -46,10 +47,10 @@ struct rel_traits<rel<First, Second>>
 
 namespace detail {
 
-template<typename Rel, typename FirstRole, typename SecondRole>
-concept relation_role_pair = is_rel_v<Rel>
-                             && rel_traits<Rel>::template has_role<FirstRole>
-                             && rel_traits<Rel>::template has_role<SecondRole>
+template<typename Relation, typename FirstRole, typename SecondRole>
+concept relation_role_pair = relation<Relation>
+                             && relation_traits<Relation>::template has_role<FirstRole>
+                             && relation_traits<Relation>::template has_role<SecondRole>
                              && !std::is_same_v<FirstRole, SecondRole>;
 
 } // namespace detail

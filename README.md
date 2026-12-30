@@ -127,6 +127,9 @@ struct child;
 struct parenthood : ant::rel<ant::one<parent>, ant::many<child>> {};
 struct age { int years; };
 
+static_assert(ant::relation<parenthood>);
+static_assert(ant::component<age>);
+
 int main()
 {
     ant::schema::builder schema;
@@ -159,6 +162,16 @@ int main()
 Only parents with at least one child carrying `age` match this query.
 The reverse join, `ant::join<parenthood, parent>`, gives each matching
 child a single parent row.
+
+For generic code, include `<ant/concepts.hpp>` and use `template<ant::component T>`
+or `template<ant::relation T>`. Both concepts ignore cv-qualifiers and references.
+`ant::relation` recognizes types derived directly or indirectly from `ant::rel`.
+`ant::component` excludes those types. It does not check whether a type can
+be stored or has been registered in a schema.
+
+Use `ant::relation_traits<parenthood>` from `<ant/relation_traits.hpp>` to
+inspect the roles and cardinalities. The declaration syntax in `<ant/rel.hpp>`
+stays the same.
 
 ### Migrating from `ant::change_accumulator`
 

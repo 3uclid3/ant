@@ -6,7 +6,7 @@
 #include <ant.testing/detail/scene/description.hpp>
 #include <ant.testing/scene_text.hpp>
 #include <ant/rel.hpp>
-#include <ant/rel_traits.hpp>
+#include <ant/relation_traits.hpp>
 
 namespace ant::testing::detail::scene {
 
@@ -31,8 +31,8 @@ using end_type = std::conditional_t<End.count == cardinality::one, one<role<spel
 template<scene_text Name, typename First, typename Second>
 struct relation_type : rel<First, Second>
 {
-    using first_role = typename rel_traits<rel<First, Second>>::first::role;
-    using second_role = typename rel_traits<rel<First, Second>>::second::role;
+    using first_role = typename relation_traits<rel<First, Second>>::first::role;
+    using second_role = typename relation_traits<rel<First, Second>>::second::role;
 };
 
 template<scene_text Text, declaration Decl>

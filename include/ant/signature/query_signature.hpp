@@ -6,7 +6,7 @@ template<typename... Types>
 struct exclude
 {};
 
-template<typename Rel, typename Role, typename... Parameters>
+template<typename Relation, typename Role, typename... Parameters>
 struct join
 {};
 

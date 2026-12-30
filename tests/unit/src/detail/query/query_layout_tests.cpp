@@ -66,7 +66,7 @@ TEST_CASE("query_layout::build: unfiltered joins select only tables with recipro
 
 TEST_CASE("query_layout::column: maps components and membership for each table")
 {
-    using membership = rel_member<relation, parent>;
+    using membership = relation_member<relation, parent>;
     using signature = query_signature<const component<0>, const component<1>*, join<relation, child, component<2>>>;
 
     using scene = layout_scene<R"(
@@ -107,7 +107,7 @@ TEST_CASE("query_layout::column: maps components and membership for each table")
 
 TEST_CASE("query_layout::sublayout: selects nested subtrees and following siblings")
 {
-    using membership = rel_member<relation, parent>;
+    using membership = relation_member<relation, parent>;
     using nested = join<relation, child, component<2>>;
     using signature = query_signature<component<0>,
                                       join<relation, parent, component<1>, nested>,
