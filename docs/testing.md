@@ -13,6 +13,7 @@ under `<extension>/tests/`.
 | Core integration tests | [tests/integration/src](../tests/integration/src/) | Tests of sequences of interactions across core subsystems, using doctest assertions. |
 | Testing library unit tests | [testing/tests/unit/src](../testing/tests/unit/src/) | Scene text, parsing, relation validation, schema generation, backend interface and system fixture tests using doctest. |
 | Scheduler tests | [scheduler/tests/src](../scheduler/tests/src/) | Currently runtime unit tests using doctest. |
+| Reflection tests | [reflection/tests/src](../reflection/tests/src/) | Type descriptors, read-only field access and schema extension visitors. |
 
 Tests for `ant.testing` use public Ant headers. The scene description validates
 relations at compile time. Unit tests call the same `constexpr` parser and
