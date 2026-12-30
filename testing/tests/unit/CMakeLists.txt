@@ -5,4 +5,5 @@ ant_add_unit_tests(ant_testing_unit
   src/detail/scene/plan_tests.cpp
   src/scene_tests.cpp
   src/scene_text_tests.cpp
+  src/system_tests.cpp
 )
