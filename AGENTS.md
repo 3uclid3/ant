@@ -31,11 +31,13 @@ ctest --test-dir build -L compile --output-on-failure
 - Keep public headers in `include/ant` and implementation details in `include/ant/detail` or `src/detail`.
 - Add new library source and public header files to `target_sources` in `CMakeLists.txt`.
 - Preserve the typed-signature design around `env`, `query`, and `changeset`.
+- Give each class only the dependencies it needs. When a constructor already requires an internal type, keep it directly usable unless restricting access protects an additional invariant.
 - Treat warnings as errors and avoid introducing compiler warnings.
 
 ## Tests
 
 - Before adding or changing tests, read [docs/testing.md](docs/testing.md) for testing philosophy and conventions.
+- Use the fewest dependencies possible in each unit test. Construct the unit directly with its immediate dependencies. For example, test `ant::env` with `ant::detail::env_registry` without creating an `ant::database`.
 - Build and run the full test suite before finishing a code change.
 
 ## Documentation
