@@ -68,7 +68,7 @@ int main()
     ant::schema::builder schema;
     schema.define<position>().define<velocity>();
     ant::database db{schema.build()};
-    auto changes = db.make_batch();
+    ant::batch changes{db.schema()};
 
     using spawn = ant::changeset_of<ant::create, ant::attach<position, velocity>>;
     db.execute([](spawn cs) {
@@ -114,7 +114,7 @@ int main()
     ant::schema::builder schema;
     schema.define<parenthood>().define<age>();
     ant::database db{schema.build()};
-    auto changes = db.make_batch();
+    ant::batch changes{db.schema()};
 
     using setup = ant::changeset_of<ant::create, ant::attach<age>, ant::link<parenthood>>;
     db.execute([](setup cs) {
@@ -145,15 +145,14 @@ child a single parent row.
 ### Migrating from `ant::change_accumulator`
 
 Replace `ant::change_accumulator changes{db.schema()};` with
-`auto changes = db.make_batch();` or `ant::batch changes{db.schema()};`.
-Include `<ant/database.hpp>` for the factory or `<ant/batch.hpp>` to name
-the type. Change helper parameters to
-`ant::batch&` and ordered flush inputs to `std::span<ant::batch>`.
+`ant::batch changes{db.schema()};`. Include `<ant/batch.hpp>` to name the
+type. Change helper parameters to `ant::batch&` and ordered flush inputs
+to `std::span<ant::batch>`.
 
 Pass the batch to `db.execute(system, changes)` or `binding.invoke(changes)`.
 Move direct `emplace_*` calls into systems with the corresponding typed
-changeset, as in the examples above. Only the issuing database may flush
-the batch. Once flush returns, reuse it for the next round of work. See
+changeset, as in the examples above. Use the batch only with the database
+that owns its schema. Once flush returns, reuse it for the next round of work. See
 [Batches and changesets](docs/architecture/structural-mutation.md#batches-and-changesets)
 for ownership and lifetime rules.
 

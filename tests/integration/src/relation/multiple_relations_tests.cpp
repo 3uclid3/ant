@@ -23,7 +23,7 @@ TEST_CASE("relationships: an indirectly derived relation with the same roles can
 {
     database db{schema::builder{}.define<owns>().define<manages>().build()};
     const auto entities = objects::setup(testing::database_scene_backend{db});
-    batch changes = db.make_batch();
+    batch changes{db.schema()};
     db.execute(
         [&](changeset_of<link<owns, manages>> cs) {
             cs.link<owns, source, target>(entities.owner, entities.item);
@@ -85,7 +85,7 @@ TEST_CASE("relationships: destruction releases single and collection memberships
 
     database db{scene::make_schema()};
     const auto entities = scene::setup(testing::database_scene_backend{db});
-    batch changes = db.make_batch();
+    batch changes{db.schema()};
     db.execute([&](changeset_of<destroy> cs) { cs.destroy(entities.person); }, changes);
     db.flush(std::span{&changes, 1});
 

@@ -283,7 +283,7 @@ or to control the order of multiple accumulators.
 database initialized from a supplied schema. It provides helpers to create
 entities, set and retrieve environment values, inspect entity components, and
 execute a system. Entity creation, environment setup, and system execution
-each use a database-issued batch and flush it before returning.
+each construct a batch from the database's schema and flush it before returning.
 
 `get_env<T>()` returns a mutable reference to an existing environment value.
 `get<T>(e)` returns a pointer to the entity's component or `nullptr` if absent.

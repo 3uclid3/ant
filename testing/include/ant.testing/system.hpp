@@ -120,7 +120,7 @@ auto system_fixture::execute() -> void
 template<typename T>
 auto system_fixture::execute(T&& system) -> void
 {
-    auto changes = _database.make_batch();
+    batch changes{_database.schema()};
     _database.bind(std::forward<T>(system)).invoke(changes);
     _database.flush(std::span{&changes, 1});
 }

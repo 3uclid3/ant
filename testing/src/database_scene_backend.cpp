@@ -5,7 +5,7 @@
 namespace ant::testing {
 
 database_scene_backend::database_scene_backend(database& db)
-    : _db(db), _changes(db.make_batch())
+    : _db(db), _changes(db.schema())
 {
 }
 

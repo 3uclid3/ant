@@ -21,7 +21,6 @@ concept can_record_destroy = requires(T& changes) { changes.emplace_destroy(enti
 static_assert(!std::is_default_constructible_v<batch>);
 static_assert(std::is_constructible_v<batch, const schema&>);
 static_assert(!std::is_constructible_v<batch, schema&&>);
-static_assert(!std::is_invocable_v<decltype(&database::make_batch), database&&>);
 static_assert(!std::is_copy_constructible_v<batch>);
 static_assert(!std::is_copy_assignable_v<batch>);
 static_assert(!std::is_move_assignable_v<batch>);
@@ -39,7 +38,7 @@ struct ownership_fixture
 {
     database db{ownership_scene::make_schema()};
     database other{ownership_scene::make_schema()};
-    batch foreign = other.make_batch();
+    batch foreign{other.schema()};
 };
 
 TEST_CASE_FIXTURE(ownership_fixture, "database::execute: rejects a foreign batch before invoking the system")
@@ -65,7 +64,7 @@ TEST_CASE_FIXTURE(ownership_fixture, "database::flush: rejects a foreign batch b
     REQUIRE_EQ(local.a, remote.a);
     REQUIRE_EQ(local.b, remote.b);
 
-    std::array batches{db.make_batch(), std::move(foreign)};
+    std::array batches{batch{db.schema()}, std::move(foreign)};
     db.execute([&](changeset_of<attach<testing::component<0>>> cs) { cs.attach<testing::component<0>>(local.a, 42); }, batches[0]);
     other.execute(
         [&](changeset_of<link<pair>> cs) {
@@ -92,7 +91,7 @@ using set_value = changeset_of<set_env<value>>;
 struct batch_fixture
 {
     database db{testing::scene<"component 0">::make_schema()};
-    batch changes = db.make_batch();
+    batch changes{db.schema()};
 };
 
 TEST_CASE_FIXTURE(batch_fixture, "database::execute: creates the identity immediately and publishes the row at flush")
@@ -166,7 +165,7 @@ TEST_CASE_FIXTURE(batch_fixture, "database::flush: an empty span and a consumed 
 
 TEST_CASE_FIXTURE(batch_fixture, "database::flush: the first attachment in input order wins")
 {
-    std::array batches{db.make_batch(), db.make_batch()};
+    std::array batches{batch{db.schema()}, batch{db.schema()}};
     auto e = db.execute([](changeset_of<create> cs) { return cs.create(); }, batches[0]);
 
     auto record = [&](batch& target, unsigned n) {
@@ -189,7 +188,7 @@ TEST_CASE_FIXTURE(batch_fixture, "database::flush: the first attachment in input
 
 TEST_CASE_FIXTURE(batch_fixture, "database::flush: the first environment set in input order wins")
 {
-    std::array batches{db.make_batch(), db.make_batch()};
+    std::array batches{batch{db.schema()}, batch{db.schema()}};
     unsigned n = 0;
     auto record = db.bind([&](set_value cs) { cs.set_env<value>(n); });
     SUBCASE("recording order within one batch")
@@ -216,10 +215,10 @@ TEST_CASE("database::flush: detaching an absent component leaves a rowless entit
     using scene = testing::scene<"component 0\nentity empty">;
     database db{scene::make_schema()};
     const auto entities = scene::setup(testing::database_scene_backend{db});
-    auto batch = db.make_batch();
+    batch changes{db.schema()};
     db.on_detach<testing::component<0>>([](entity, const testing::component<0>&) { FAIL("unexpected detach"); });
-    db.execute([&](changeset_of<detach<testing::component<0>>> cs) { cs.detach<testing::component<0>>(entities.empty); }, batch);
-    db.flush(std::span{&batch, 1});
+    db.execute([&](changeset_of<detach<testing::component<0>>> cs) { cs.detach<testing::component<0>>(entities.empty); }, changes);
+    db.flush(std::span{&changes, 1});
     CHECK(db.inspect().contains(entities.empty));
     CHECK_FALSE(db.inspect().has<testing::component<0>>(entities.empty));
 }
@@ -230,7 +229,7 @@ TEST_CASE("database::flush: detach callbacks record changes for the next round")
     using saved = testing::component<1>;
     database db{scene::make_schema()};
     const auto entities = scene::setup(testing::database_scene_backend{db});
-    auto changes = db.make_batch();
+    batch changes{db.schema()};
 
     db.on_detach<value>([&](entity actual, const value& removed, changeset_of<set_env<saved>> cs) {
         CHECK_EQ(actual, entities.target);
@@ -258,7 +257,7 @@ TEST_CASE("database::flush: executes cascading lifecycle changes until empty")
         changes.attach<testing::component<2>>(e, 24);
     });
 
-    auto changes = db.make_batch();
+    batch changes{db.schema()};
     const entity e = db.execute(
         [](changeset_of<create, attach<testing::component<0>>> cs) {
             const entity e = cs.create();
@@ -290,7 +289,7 @@ TEST_CASE("database::flush: lifecycle changes can destroy an entity")
         ++detach_calls;
     });
 
-    auto changes = db.make_batch();
+    batch changes{db.schema()};
     const entity e = db.execute(
         [](changeset_of<create, attach<testing::component<0>>> cs) {
             const entity e = cs.create();

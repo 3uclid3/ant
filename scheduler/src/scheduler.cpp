@@ -116,7 +116,7 @@ auto scheduler::execute_impl(schedule_type_id schedule_id) -> void
 
     schedule_node& schedule = _dense_schedules[_sparse_schedules[schedule_id]];
 
-    auto changes = _db.make_batch();
+    batch changes{_db.schema()};
     for (stage_node& stage : schedule.stages)
     {
         for (system_node* system : stage.ordered_systems)

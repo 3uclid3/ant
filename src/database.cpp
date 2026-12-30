@@ -13,11 +13,6 @@ database::database(ant::schema schema)
 {
 }
 
-auto database::make_batch() & noexcept -> batch
-{
-    return batch{schema()};
-}
-
 auto database::flush(std::span<batch> batches) -> void
 {
     ANT_ASSERT(std::ranges::all_of(batches, [this](const batch& changes) {
@@ -32,7 +27,7 @@ auto database::flush(std::span<batch> batches) -> void
     }
 
     detail::change_executor executor(_store, _lifecycle);
-    auto lifecycle_batch = make_batch();
+    batch lifecycle_batch{schema()};
 
     while (true)
     {

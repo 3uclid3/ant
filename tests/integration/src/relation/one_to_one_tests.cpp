@@ -27,7 +27,7 @@ template<typename Scene>
 struct assignment_fixture
 {
     database db{Scene::make_schema()};
-    batch changes = db.make_batch();
+    batch changes{db.schema()};
 
     const typename Scene::entities entities = Scene::setup(testing::database_scene_backend{db});
 
@@ -165,7 +165,7 @@ TEST_CASE_FIXTURE(assignment_fixture<paired_scene>, "one-to-one: swapping two as
 
 TEST_CASE_FIXTURE(assignment_fixture<scene>, "one-to-one: destroying the winner keeps a competing link rejected across batches")
 {
-    std::array batches{db.make_batch(), db.make_batch()};
+    std::array batches{batch{db.schema()}, batch{db.schema()}};
     db.execute(
         [&](changeset_of<link<assignment>> cs) {
             cs.link<assignment, driver, vehicle>(entities.person, entities.car);

@@ -28,7 +28,7 @@ using children = query_of<join<parenthood, parent>>;
 struct parenthood_fixture
 {
     database db{scene::make_schema()};
-    batch changes = db.make_batch();
+    batch changes{db.schema()};
     const scene::entities entities = scene::setup(testing::database_scene_backend{db});
 
     auto flush() -> void;

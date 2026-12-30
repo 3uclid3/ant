@@ -26,8 +26,8 @@ change; this document does not otherwise specify component access.
 
 ## Batches and changesets
 
-Applications can use `db.make_batch()` or construct `ant::batch{db.schema()}`
-directly. Both create a reusable batch tied to that database's schema.
+Construct a reusable batch from the database's schema with
+`ant::batch changes{db.schema()};`.
 Pass a batch to `database::execute` when the system requests a changeset.
 A reusable binding takes its batch at each invocation. Supply the batches
 to `database::flush` in the order in which it should consume them.
@@ -45,7 +45,7 @@ void spawn(ant::changeset_of<ant::create, ant::attach<position>> changes)
 
 void populate(ant::database& db)
 {
-    ant::batch batches[]{db.make_batch(), db.make_batch()};
+    ant::batch batches[]{ant::batch{db.schema()}, ant::batch{db.schema()}};
     auto bound = db.bind(&spawn);
     bound.invoke(batches[1]);
     db.execute(&spawn, batches[0]);
@@ -78,12 +78,12 @@ and a `detail::entity_registry` directly. Callers using these internal types
 must supply matching objects and keep both alive for the changeset's lifetime.
 The constructor does not check their association.
 
-`batch::schema()` returns a reference to the original schema. The database
-that owns it must outlive the batch. The constructor rejects temporary
-schemas and the factory requires a database lvalue. Using a batch with a
-different database must trigger an assertion, even if the schemas are
-identical. Execution and binding invocation check this before calling the
-system. Flush checks the entire span before consuming any batch.
+`batch::schema()` returns a reference to the original schema. The constructor
+rejects temporary schemas. The schema and its owning database must outlive
+the batch. Using a batch with a different database must trigger an
+assertion, even if the schemas are identical. Execution and binding
+invocation check this before calling the system. Flush checks the entire
+span before consuming any batch.
 
 Move construction transfers pending changes to a new batch for the same
 database. The source is then empty and reusable with that database. Batches

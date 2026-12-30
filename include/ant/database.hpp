@@ -29,7 +29,6 @@ public:
 
     auto schema() const noexcept -> const ant::schema&;
     auto inspect() const noexcept -> inspector;
-    [[nodiscard]] auto make_batch() & noexcept -> batch;
 
     template<detail::component_type Component, typename T>
     auto on_attach(T&& func) -> void;
