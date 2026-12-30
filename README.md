@@ -173,6 +173,73 @@ Use `ant::relation_traits<parenthood>` from `<ant/relation_traits.hpp>` to
 inspect the roles and cardinalities. The declaration syntax in `<ant/rel.hpp>`
 stays the same.
 
+### Schema extensions
+
+Use `ant::schema::configure().extend<Extension>(args...)` to construct an
+extension before defining any types. Each extension provides a
+`define<T>()` hook. For example, this extension writes component indices
+to a vector owned by the application.
+
+```cpp
+#include <vector>
+
+#include <ant/schema.hpp>
+
+struct collect_components
+{
+    std::vector<ant::component_index>& indices;
+
+    template<typename T>
+    auto define() -> void;
+};
+
+template<typename T>
+auto collect_components::define() -> void
+{
+    if constexpr (ant::component<T>)
+    {
+        indices.push_back(ant::component_indexer::get<T>());
+    }
+}
+
+std::vector<ant::component_index> indices;
+auto types = ant::schema::configure()
+    .extend<collect_components>(indices)
+    .define<position>()
+    .define<velocity>()
+    .build();
+```
+
+The first definition closes registration. To define types in separate
+statements, call `begin()` explicitly instead.
+
+```cpp
+std::vector<ant::component_index> indices;
+auto builder = ant::schema::configure().extend<collect_components>(indices).begin();
+builder.define_component<position>({.stride_per_block = 16});
+builder.define<velocity>();
+auto types = builder.build();
+```
+
+Chain `extend<Extension>()` calls in callback order. The configuration owns
+each extension by value and passes ownership to the builder. Use
+`std::move(config).begin()` for a named configuration with move-only
+extensions. The finished schema stores no extensions. Keep any referenced
+objects, such as `indices` above, alive while the extensions use them.
+
+Each successful definition calls `define<T>()` once per extension, including
+when using `define_component` or `define_relation` with options. A relationship
+reports only its public relation type.
+
+An extension can also provide `void finalize(const ant::schema&)`. Once the
+schema is complete, `build()` calls these hooks once in registration order,
+even for an empty schema. Use this hook to size a lookup table from
+`component_range()`, for example. The schema can move after the callback,
+so don't retain a reference to it. If a hook throws, the exception propagates
+and earlier hook effects remain.
+
+You can continue to use `ant::schema::builder` directly without extensions.
+
 ### Type indices
 
 Use `ant::component_indexer::get<age>()` from `<ant/component/component_index.hpp>`

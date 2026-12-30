@@ -1,6 +1,10 @@
 #pragma once
 
+#include <concepts>
 #include <optional>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
 #include <ant/component/component_bitset.hpp>
 #include <ant/component/component_index.hpp>
@@ -58,6 +62,62 @@ public:
         detail::vector<component_meta> _components;
         detail::vector<relation_meta> _relations;
     };
+
+    template<typename... Extensions>
+    class extended_builder
+    {
+    public:
+        explicit extended_builder(std::tuple<Extensions...>&& extensions);
+
+        template<typename T, typename Self>
+        auto define(this Self&& self) -> Self;
+
+        template<component T, typename Self>
+        auto define_component(this Self&& self, const component_options& options) -> Self;
+
+        template<relation T, typename Self>
+        auto define_relation(this Self&& self, const relation_options& options) -> Self;
+
+        auto build() -> schema;
+
+    private:
+        template<typename T>
+        auto notify_define() -> void;
+
+        auto notify_end(const schema& result) -> void;
+
+        builder _builder;
+        std::tuple<Extensions...> _extensions;
+    };
+
+    template<typename... Extensions>
+    class configuration
+    {
+    public:
+        explicit configuration(Extensions&&... extensions);
+
+        template<typename Extension, typename... Args>
+        requires(std::is_object_v<Extension> && std::constructible_from<Extension, Args...>)
+        [[nodiscard]] auto extend(this configuration self, Args&&... args) -> configuration<Extensions..., Extension>;
+
+        [[nodiscard]] auto begin(this configuration self) -> extended_builder<Extensions...>;
+
+        template<typename T>
+        [[nodiscard]] auto define() && -> extended_builder<Extensions...>;
+
+        template<component T>
+        [[nodiscard]] auto define_component(const component_options& options) && -> extended_builder<Extensions...>;
+
+        template<relation T>
+        [[nodiscard]] auto define_relation(const relation_options& options) && -> extended_builder<Extensions...>;
+
+        [[nodiscard]] auto build(this configuration self) -> schema;
+
+    private:
+        std::tuple<Extensions...> _extensions;
+    };
+
+    [[nodiscard]] static auto configure() noexcept -> configuration<>;
 
 public:
     schema(const schema&) = delete;
@@ -134,6 +194,120 @@ auto schema::builder::define_relation(const relation_options& options) -> builde
     define_impl(options, detail::make_relation_meta<T>());
 
     return *this;
+}
+
+template<typename... Extensions>
+schema::extended_builder<Extensions...>::extended_builder(std::tuple<Extensions...>&& extensions)
+    : _extensions(std::move(extensions))
+{}
+
+template<typename... Extensions>
+template<typename T, typename Self>
+auto schema::extended_builder<Extensions...>::define(this Self&& self) -> Self
+{
+    self._builder.template define<T>();
+    self.template notify_define<T>();
+    return std::forward<Self>(self);
+}
+
+template<typename... Extensions>
+template<component T, typename Self>
+auto schema::extended_builder<Extensions...>::define_component(this Self&& self, const component_options& options) -> Self
+{
+    self._builder.template define_component<T>(options);
+    self.template notify_define<T>();
+    return std::forward<Self>(self);
+}
+
+template<typename... Extensions>
+template<relation T, typename Self>
+auto schema::extended_builder<Extensions...>::define_relation(this Self&& self, const relation_options& options) -> Self
+{
+    self._builder.template define_relation<T>(options);
+    self.template notify_define<T>();
+    return std::forward<Self>(self);
+}
+
+template<typename... Extensions>
+auto schema::extended_builder<Extensions...>::build() -> schema
+{
+    auto result = _builder.build();
+    notify_end(result);
+    return result;
+}
+
+template<typename... Extensions>
+template<typename T>
+auto schema::extended_builder<Extensions...>::notify_define() -> void
+{
+    template for (auto& extension : _extensions)
+    {
+        extension.template define<T>();
+    }
+}
+
+template<typename... Extensions>
+auto schema::extended_builder<Extensions...>::notify_end(const schema& result) -> void
+{
+    template for (auto& extension : _extensions)
+    {
+        if constexpr (requires { extension.finalize(result); })
+        {
+            extension.finalize(result);
+        }
+    }
+}
+
+template<typename... Extensions>
+schema::configuration<Extensions...>::configuration(Extensions&&... extensions)
+    : _extensions(std::move(extensions)...)
+{}
+
+template<typename... Extensions>
+template<typename Extension, typename... Args>
+requires(std::is_object_v<Extension> && std::constructible_from<Extension, Args...>)
+auto schema::configuration<Extensions...>::extend(this configuration self, Args&&... args) -> configuration<Extensions..., Extension>
+{
+    auto& [... current] = self._extensions;
+    return configuration<Extensions..., Extension>{std::move(current)..., Extension(std::forward<Args>(args)...)};
+}
+
+template<typename... Extensions>
+auto schema::configuration<Extensions...>::begin(this configuration self) -> extended_builder<Extensions...>
+{
+    return extended_builder<Extensions...>{std::move(self._extensions)};
+}
+
+template<typename... Extensions>
+template<typename T>
+auto schema::configuration<Extensions...>::define() && -> extended_builder<Extensions...>
+{
+    return std::move(*this).begin().template define<T>();
+}
+
+template<typename... Extensions>
+template<component T>
+auto schema::configuration<Extensions...>::define_component(const component_options& options) && -> extended_builder<Extensions...>
+{
+    return std::move(*this).begin().template define_component<T>(options);
+}
+
+template<typename... Extensions>
+template<relation T>
+auto schema::configuration<Extensions...>::define_relation(const relation_options& options) && -> extended_builder<Extensions...>
+{
+    return std::move(*this).begin().template define_relation<T>(options);
+}
+
+template<typename... Extensions>
+auto schema::configuration<Extensions...>::build(this configuration self) -> schema
+{
+    return std::move(self).begin().build();
+}
+
+inline auto schema::configure() noexcept -> configuration<>
+{
+    return configuration<>{};
 }
 
 template<typename T>
