@@ -4,7 +4,6 @@
 #include <span>
 #include <utility>
 
-#include <ant/batch.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/core/algorithm.hpp>
 #include <ant/detail/core/assert.hpp>
@@ -52,11 +51,6 @@ change_coalescer::change_coalescer(const schema& schema, entity_registry& entity
     , _entity_registry(entity_registry)
     , _catalog(catalog)
 {
-}
-
-auto change_coalescer::consume(batch& changes) -> bool
-{
-    return consume(changes._accumulator);
 }
 
 auto change_coalescer::consume(change_accumulator& accumulator) -> bool

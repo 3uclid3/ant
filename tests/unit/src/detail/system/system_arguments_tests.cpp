@@ -7,8 +7,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/batch.hpp>
-#include <ant/detail/changeset/change_coalescer.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 
 #include "testing/scene_backend.hpp"
 #include "testing/scene_store.hpp"
@@ -134,16 +133,14 @@ TEST_CASE_FIXTURE(distinct_queries_fixture, "system_arguments::invoke: supplies 
     });
 }
 
-TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the provided batch without applying them")
+TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the provided accumulator without applying them")
 {
-    batch pending{storage.schema};
+    change_accumulator accumulator{storage.schema};
     system_arguments<type_list<changes>> arguments;
-    arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, pending);
+    arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, accumulator);
 
-    change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
-    REQUIRE(coalescer.consume(pending));
-    CHECK_EQ(coalescer.coalesce().set_envs.size(), 1u);
-    CHECK_FALSE(coalescer.consume(pending));
+    REQUIRE_EQ(accumulator.size(), 1u);
+    CHECK(std::holds_alternative<set_change>(*accumulator.begin()));
     CHECK_FALSE(storage.envs.has<component1>());
 }
 
@@ -151,16 +148,15 @@ TEST_CASE_FIXTURE(scene_store<testing::scene<"component 1\nentity initial 0">>, 
 {
     storage.envs.set<component0>(42);
 
-    batch pending{storage.schema};
+    change_accumulator accumulator{storage.schema};
     system_arguments<type_list<query0, changes, environment>> arguments;
 
     const auto result = arguments.invoke(storage, [](query0 query, changes change, environment env) {
         change.set_env<component1>(env.get<component0>().value);
-        return std::distance(query.begin(), query.end()) + env.get<component0>().value; }, pending);
+        return std::distance(query.begin(), query.end()) + env.get<component0>().value; }, accumulator);
 
     CHECK_EQ(result, 43u);
-    change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
-    CHECK(coalescer.consume(pending));
+    CHECK_EQ(accumulator.size(), 1u);
 }
 
 TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: preserves move-only callable state between invocations")

@@ -95,7 +95,7 @@ auto database::execute(T&& func, batch& changes) -> detail::function_traits<T>::
 {
     ANT_ASSERT(&changes.schema() == &schema(), "batch belongs to another database");
     detail::system_arguments<typename detail::function_traits<T>::argument_types> arguments;
-    return arguments.invoke(_store, std::forward<T>(func), changes);
+    return arguments.invoke(_store, std::forward<T>(func), changes._accumulator);
 }
 
 } // namespace ant

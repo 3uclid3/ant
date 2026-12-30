@@ -274,7 +274,7 @@ template<typename... Supplied>
 template<typename Signature>
 auto basic_binding<Supplied...>::fn_argument<changeset<Signature>>::get(detail::store& store, batch& changes) -> changeset<Signature>
 {
-    return changes.make_changeset<Signature>(store.entities);
+    return changeset<Signature>{changes._accumulator, store.entities};
 }
 
 template<typename... Supplied>

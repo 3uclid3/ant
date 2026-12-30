@@ -1,6 +1,5 @@
 #pragma once
 
-#include <ant/batch.hpp>
 #include <ant/changeset.hpp>
 #include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/store/store.hpp>
@@ -24,7 +23,7 @@ public:
 
     template<typename F, typename... Supplied>
     requires(system_traits<F, Supplied...>::has_changeset)
-    auto invoke(store& store, F&& func, batch& changes, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
+    auto invoke(store& store, F&& func, change_accumulator& accumulator, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
 
 private:
     template<typename F, std::size_t... I, typename... Supplied>
@@ -33,7 +32,7 @@ private:
 
     template<typename F, std::size_t... I, typename... Supplied>
     requires(system_traits<F, Supplied...>::has_changeset)
-    auto invoke_impl(store& store, F&& func, batch& changes, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
+    auto invoke_impl(store& store, F&& func, change_accumulator& accumulator, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns;
 
     template<typename T>
     struct argument;
@@ -41,15 +40,15 @@ private:
     template<typename ArgumentSignature>
     struct argument<changeset<ArgumentSignature>>
     {
-        static const bool require_batch = true;
+        static const bool require_accumulator = true;
 
-        auto get(detail::store& store, batch& changes) -> changeset<ArgumentSignature>;
+        auto get(detail::store& store, change_accumulator& accumulator) -> changeset<ArgumentSignature>;
     };
 
     template<typename ArgumentSignature>
     struct argument<env<ArgumentSignature>>
     {
-        static const bool require_batch = false;
+        static const bool require_accumulator = false;
 
         auto get(detail::store& store) -> env<ArgumentSignature>;
     };
@@ -57,7 +56,7 @@ private:
     template<typename ArgumentSignature>
     struct argument<query<ArgumentSignature>>
     {
-        static const bool require_batch = false;
+        static const bool require_accumulator = false;
 
         auto get(detail::store& store) -> query<ArgumentSignature>;
 
@@ -72,9 +71,9 @@ private:
 
 template<typename... Parameters>
 template<typename ArgumentSignature>
-auto system_arguments<type_list<Parameters...>>::argument<changeset<ArgumentSignature>>::get(detail::store& store, batch& changes) -> changeset<ArgumentSignature>
+auto system_arguments<type_list<Parameters...>>::argument<changeset<ArgumentSignature>>::get(detail::store& store, change_accumulator& accumulator) -> changeset<ArgumentSignature>
 {
-    return changes.make_changeset<ArgumentSignature>(store.entities);
+    return changeset<ArgumentSignature>(accumulator, store.entities);
 }
 
 template<typename... Parameters>
@@ -104,10 +103,10 @@ auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, 
 template<typename... Parameters>
 template<typename F, typename... Supplied>
 requires(system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, batch& changes, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
+auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, change_accumulator& accumulator, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
 {
     constexpr auto injected_parameter_count = type_list_size_v<typename system_traits<F, Supplied...>::injected_parameters>;
-    return invoke_impl(store, std::forward<F>(func), changes, std::make_index_sequence<injected_parameter_count>{}, std::forward<Supplied>(supplied)...);
+    return invoke_impl(store, std::forward<F>(func), accumulator, std::make_index_sequence<injected_parameter_count>{}, std::forward<Supplied>(supplied)...);
 }
 
 template<typename... Parameters>
@@ -117,7 +116,7 @@ auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& f
 {
     return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
         auto& parameter = std::get<I>(_tuple);
-        static_assert(!std::tuple_element_t<I, arguments>::require_batch);
+        static_assert(!std::tuple_element_t<I, arguments>::require_accumulator);
         return parameter.get(store);
     }()...);
 }
@@ -125,13 +124,13 @@ auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& f
 template<typename... Parameters>
 template<typename F, std::size_t... I, typename... Supplied>
 requires(system_traits<F, Supplied...>::has_changeset)
-auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& func, batch& changes, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
+auto system_arguments<type_list<Parameters...>>::invoke_impl(store& store, F&& func, change_accumulator& accumulator, std::index_sequence<I...>, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
 {
     return std::forward<F>(func)(std::forward<Supplied>(supplied)..., [&]() {
         auto& parameter = std::get<I>(_tuple);
-        if constexpr (std::tuple_element_t<I, arguments>::require_batch)
+        if constexpr (std::tuple_element_t<I, arguments>::require_accumulator)
         {
-            return parameter.get(store, changes);
+            return parameter.get(store, accumulator);
         }
         else
         {
