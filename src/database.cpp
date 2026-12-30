@@ -28,7 +28,7 @@ auto database::flush(std::span<batch> batches) -> void
     detail::change_coalescer coalescer(_store.schema, _store.entities, _store.catalog);
     for (batch& changes : batches)
     {
-        changes.consume_into(coalescer);
+        coalescer.consume(changes);
     }
 
     detail::change_executor executor(_store, _lifecycle);
@@ -38,7 +38,7 @@ auto database::flush(std::span<batch> batches) -> void
     {
         detail::coalesced_changes changes = coalescer.coalesce();
         executor.execute(changes, lifecycle_batch);
-    } while (lifecycle_batch.consume_into(coalescer));
+    } while (coalescer.consume(lifecycle_batch));
 }
 
 } // namespace ant

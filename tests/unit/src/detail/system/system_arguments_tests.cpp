@@ -141,8 +141,9 @@ TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: records changes in the pro
     arguments.invoke(storage, [](changes change) { change.set_env<component1>(42); }, pending);
 
     change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
-    REQUIRE(pending.consume_into(coalescer));
+    REQUIRE(coalescer.consume(pending));
     CHECK_EQ(coalescer.coalesce().set_envs.size(), 1u);
+    CHECK_FALSE(coalescer.consume(pending));
     CHECK_FALSE(storage.envs.has<component1>());
 }
 
@@ -159,7 +160,7 @@ TEST_CASE_FIXTURE(scene_store<testing::scene<"component 1\nentity initial 0">>, 
 
     CHECK_EQ(result, 43u);
     change_coalescer coalescer{storage.schema, storage.entities, storage.catalog};
-    CHECK(pending.consume_into(coalescer));
+    CHECK(coalescer.consume(pending));
 }
 
 TEST_CASE_FIXTURE(fixture, "system_arguments::invoke: preserves move-only callable state between invocations")

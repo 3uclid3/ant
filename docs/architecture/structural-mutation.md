@@ -62,8 +62,8 @@ Each batch privately owns an `ant::detail::change_accumulator` that holds
 pending operations and their temporary construction data. Internal code and unit
 tests can record and inspect changes directly on the accumulator. The public
 batch exposes neither the accumulator nor unrestricted recording operations.
-During flush, `batch::consume_into` passes the accumulator by reference to
-the coalescer, which reads the changes in order and clears the accumulator.
+During flush, `detail::change_coalescer::consume(batch&)` reads the changes
+in order and clears the batch's accumulator.
 
 Execution and binding invocation borrow the batch for the call. For structural
 mutation, the system receives a `changeset` exposing only the operations its

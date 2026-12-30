@@ -26,10 +26,9 @@ public:
     template<typename Signature>
     [[nodiscard]] auto make_changeset(detail::entity_registry& entities) & noexcept -> changeset<Signature>;
 
-    // Returns true if this batch supplied changes for the next round.
-    auto consume_into(detail::change_coalescer& coalescer) -> bool;
-
 private:
+    friend class detail::change_coalescer;
+
     detail::change_accumulator _accumulator;
 };
 

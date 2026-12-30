@@ -9,6 +9,7 @@
 
 namespace ant {
 
+class batch;
 struct relation_end_meta;
 class schema;
 
@@ -23,7 +24,9 @@ class change_coalescer
 public:
     change_coalescer(const schema& schema, entity_registry& entity_registry, catalog& catalog);
 
-    auto consume(change_accumulator& accumulator) -> void;
+    // Returns true if the input supplied changes for this round.
+    auto consume(batch& changes) -> bool;
+    auto consume(change_accumulator& accumulator) -> bool;
     auto coalesce() -> coalesced_changes;
 
 private:

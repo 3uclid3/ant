@@ -4,6 +4,7 @@
 #include <span>
 #include <utility>
 
+#include <ant/batch.hpp>
 #include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/core/algorithm.hpp>
 #include <ant/detail/core/assert.hpp>
@@ -53,15 +54,26 @@ change_coalescer::change_coalescer(const schema& schema, entity_registry& entity
 {
 }
 
-auto change_coalescer::consume(change_accumulator& accumulator) -> void
+auto change_coalescer::consume(batch& changes) -> bool
+{
+    return consume(changes._accumulator);
+}
+
+auto change_coalescer::consume(change_accumulator& accumulator) -> bool
 {
     ANT_ASSERT(&accumulator.schema() == &_schema, "accumulator belongs to another database");
+    if (accumulator.empty())
+    {
+        return false;
+    }
+
     for (change& c : accumulator)
     {
         std::visit([this](auto& value) { consume_change(value); }, c);
     }
 
     accumulator.clear();
+    return true;
 }
 
 auto change_coalescer::coalesce() -> coalesced_changes
