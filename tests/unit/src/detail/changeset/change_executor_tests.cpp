@@ -7,7 +7,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/changeset/change_coalescer.hpp>
 #include <ant/detail/changeset/coalesced_change.hpp>
 #include <ant/detail/changeset/lifecycle_registry.hpp>

@@ -4,7 +4,7 @@
 #include <span>
 #include <utility>
 
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
 #include <ant/detail/core/algorithm.hpp>
 #include <ant/detail/core/assert.hpp>

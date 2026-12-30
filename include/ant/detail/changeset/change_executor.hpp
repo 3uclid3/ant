@@ -5,11 +5,9 @@
 #include <ant/component/component_bitset.hpp>
 #include <ant/entity.hpp>
 
-namespace ant {
-class change_accumulator;
-} // namespace ant
-
 namespace ant::detail {
+
+class change_accumulator;
 
 class lifecycle_registry;
 class table;

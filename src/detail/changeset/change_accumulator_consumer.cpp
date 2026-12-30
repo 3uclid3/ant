@@ -1,6 +1,6 @@
 #include <ant/detail/changeset/change_accumulator_consumer.hpp>
 
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 
 namespace ant::detail {
 

@@ -42,6 +42,7 @@ ant_compile_fail_test(lifecycle_on_detach_mutable_component lifecycle)
 
 ## changeset
 ant_compile_test(changeset changeset)
+ant_compile_fail_test(changeset_direct_construction changeset)
 ant_compile_fail_test(changeset_unsupported_create changeset)
 ant_compile_fail_test(changeset_unsupported_destroy changeset)
 ant_compile_fail_test(changeset_unsupported_attach changeset)

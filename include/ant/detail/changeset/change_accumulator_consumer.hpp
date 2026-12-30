@@ -4,11 +4,9 @@
 
 #include <ant/detail/changeset/change.hpp>
 
-namespace ant {
+namespace ant::detail {
 
 class change_accumulator;
-
-namespace detail {
 
 class change_accumulator_consumer
 {
@@ -18,5 +16,4 @@ public:
     static auto clear(change_accumulator& accumulator) noexcept -> void;
 };
 
-} // namespace detail
-} // namespace ant
+} // namespace ant::detail

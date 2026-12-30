@@ -1,6 +1,7 @@
 #pragma once
 
 #include <ant/changeset.hpp>
+#include <ant/detail/core/assert.hpp>
 #include <ant/detail/query/compiled_query.hpp>
 #include <ant/detail/store/store.hpp>
 #include <ant/detail/type_traits/function_traits.hpp>
@@ -106,6 +107,7 @@ requires(system_traits<F, Supplied...>::has_changeset)
 auto system_arguments<type_list<Parameters...>>::invoke(store& store, F&& func, change_accumulator& accumulator, Supplied&&... supplied) -> system_traits<F, Supplied...>::returns
 {
     constexpr auto injected_parameter_count = type_list_size_v<typename system_traits<F, Supplied...>::injected_parameters>;
+    ANT_ASSERT(&accumulator.schema() == &store.schema, "accumulator belongs to another database");
     return invoke_impl(store, std::forward<F>(func), accumulator, std::make_index_sequence<injected_parameter_count>{}, std::forward<Supplied>(supplied)...);
 }
 

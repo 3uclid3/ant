@@ -2,14 +2,19 @@
 
 #include <utility>
 
-#include <ant/change_accumulator.hpp>
 #include <ant/changeset_fwd.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 #include <ant/detail/store/entity_registry.hpp>
 #include <ant/entity.hpp>
 #include <ant/rel_traits.hpp>
 #include <ant/signature/changeset_signature_traits.hpp>
 
 namespace ant {
+
+namespace detail {
+template<typename Signature>
+class system_arguments;
+} // namespace detail
 
 // every change except create is asynchronous
 template<typename Signature>
@@ -18,8 +23,6 @@ class changeset final
 public:
     using signature_traits = changeset_signature_traits<Signature>;
     using signature = typename signature_traits::signature;
-
-    changeset(change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
 
     [[nodiscard]] auto create() -> entity
     requires(signature_traits::can_create);
@@ -62,12 +65,20 @@ public:
     requires(signature_traits::template can_unset_env<Component>);
 
 private:
-    change_accumulator* _accumulator{nullptr};
+    template<typename...>
+    friend class basic_binding;
+
+    template<typename>
+    friend class detail::system_arguments;
+
+    changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept;
+
+    detail::change_accumulator* _accumulator{nullptr};
     detail::entity_registry* _entity_registry{nullptr};
 };
 
 template<typename Signature>
-changeset<Signature>::changeset(change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept
+changeset<Signature>::changeset(detail::change_accumulator& accumulator, detail::entity_registry& entity_registry) noexcept
     : _accumulator{&accumulator}
     , _entity_registry{&entity_registry}
 {}

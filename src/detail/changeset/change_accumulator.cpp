@@ -1,6 +1,6 @@
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 
-namespace ant {
+namespace ant::detail {
 
 change_accumulator::change_accumulator(const ant::schema& schema)
     : _schema{&schema}
@@ -14,7 +14,7 @@ auto change_accumulator::schema() const noexcept -> const ant::schema&
 
 auto change_accumulator::emplace_destroy(entity e) -> void
 {
-    _buffer.emplace_back(detail::destroy_change{.entity = e});
+    _buffer.emplace_back(destroy_change{.entity = e});
 }
 
 auto change_accumulator::empty() const noexcept -> bool
@@ -27,4 +27,4 @@ auto change_accumulator::size() const noexcept -> std::size_t
     return _buffer.size();
 }
 
-} // namespace ant
+} // namespace ant::detail

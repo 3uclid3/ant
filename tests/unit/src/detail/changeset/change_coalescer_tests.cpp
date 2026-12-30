@@ -5,7 +5,7 @@
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/scene.hpp>
-#include <ant/change_accumulator.hpp>
+#include <ant/detail/changeset/change_accumulator.hpp>
 
 #include "coalescer_fixture.hpp"
 #include "testing/expect_assert.hpp"
