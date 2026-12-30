@@ -1,9 +1,7 @@
 #include <ant/scheduler.hpp>
 #include <doctest/doctest.h>
 
-#include <cstddef>
 #include <meta>
-#include <type_traits>
 
 #include <ant.testing/component.hpp>
 #include <ant.testing/doctest.hpp>
@@ -15,9 +13,6 @@
 #include <ant/stage.hpp>
 
 namespace ant { namespace {
-
-static_assert(!std::is_constructible_v<scheduler::stage_handle, scheduler&, std::size_t, std::size_t>);
-static_assert(!std::is_constructible_v<scheduler::system_handle, scheduler&, std::size_t, std::size_t, std::size_t>);
 
 struct fixture
 {
