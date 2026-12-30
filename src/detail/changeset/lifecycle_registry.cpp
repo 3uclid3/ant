@@ -2,10 +2,9 @@
 
 namespace ant::detail {
 
-lifecycle_registry::lifecycle_registry(store& storage)
-    : _store(storage)
-    , _attach_fns_per_components(storage.schema.component_range())
-    , _detach_fns_per_components(storage.schema.component_range())
+lifecycle_registry::lifecycle_registry(component_index component_range)
+    : _attach_fns_per_components(component_range)
+    , _detach_fns_per_components(component_range)
 {
 }
 

@@ -53,7 +53,7 @@ public:
 
 private:
     detail::store _store;
-    detail::lifecycle_registry _lifecycle{_store};
+    detail::lifecycle_registry _lifecycle{_store.schema.component_range()};
 };
 
 inline auto database::schema() const noexcept -> const ant::schema&
@@ -70,14 +70,14 @@ template<detail::component_type Component, typename T>
 auto database::on_attach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
-    _lifecycle.on_attach<Component>(std::forward<T>(func));
+    _lifecycle.on_attach<Component>(basic_binding<entity, Component&>(_store, std::forward<T>(func)));
 }
 
 template<detail::component_type Component, typename T>
 auto database::on_detach(T&& func) -> void
 {
     ANT_ASSERT(_store.schema.is_defined<Component>(), "component is not defined in schema");
-    _lifecycle.on_detach<Component>(std::forward<T>(func));
+    _lifecycle.on_detach<Component>(basic_binding<entity, const Component&>(_store, std::forward<T>(func)));
 }
 
 template<typename T>

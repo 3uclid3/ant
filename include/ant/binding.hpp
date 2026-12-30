@@ -18,9 +18,6 @@
 #include <ant/type_list.hpp>
 
 namespace ant {
-namespace detail {
-class lifecycle_registry;
-} // namespace detail
 
 struct binding_descriptor
 {
@@ -85,14 +82,10 @@ struct binding_descriptor
 template<typename... Supplied>
 class basic_binding
 {
-private:
-    friend class database;
-    friend class detail::lifecycle_registry;
-
+public:
     template<typename F>
     basic_binding(detail::store& store, F&& func);
 
-public:
     basic_binding(basic_binding&&) = default;
     basic_binding& operator=(basic_binding&&) = default;
 

@@ -54,7 +54,7 @@ struct fixture : scene_store<testing::scene<Text>>
     change_accumulator _accumulator{_schema};
     batch _lifecycle_batch{_schema};
     change_coalescer _coalescer{_schema, _entity_registry, _catalog};
-    lifecycle_registry _lifecycle_registry{this->storage};
+    lifecycle_registry _lifecycle_registry{this->storage.schema.component_range()};
     change_executor _executor{this->storage, _lifecycle_registry};
 };
 
@@ -158,7 +158,7 @@ struct relation_fixture : scene_store<testing::scene<relations + Text>>
     using scene_store<testing::scene<relations + Text>>::storage;
     change_accumulator accumulator{storage.schema};
     batch lifecycle_batch{storage.schema};
-    lifecycle_registry lifecycle{storage};
+    lifecycle_registry lifecycle{storage.schema.component_range()};
     change_executor executor{storage, lifecycle};
     coalesced_changes changes;
 };
@@ -253,49 +253,61 @@ struct swap_scenario_fixture : fixture<R"(
 
 attachment_scenario_fixture::attachment_scenario_fixture()
 {
-    _lifecycle_registry.on_attach<testing::component<1>>([this](entity actual, testing::component<1>& value) {
-        ++attaches;
-        CHECK_EQ(actual, entities.last);
-        CHECK_EQ(value.value, 40);
-        check_entity<0, 1>(actual, 30, 40);
-    });
+    _lifecycle_registry.on_attach<testing::component<1>>(basic_binding<entity, testing::component<1>&>(
+        storage,
+        [this](entity actual, testing::component<1>& value) {
+            ++attaches;
+            CHECK_EQ(actual, entities.last);
+            CHECK_EQ(value.value, 40);
+            check_entity<0, 1>(actual, 30, 40);
+        }));
 }
 
 detachment_scenario_fixture::detachment_scenario_fixture()
 {
-    _lifecycle_registry.on_detach<testing::component<0>>([this](entity actual, const testing::component<0>& value) {
-        REQUIRE((actual == entities.first || actual == entities.last));
-        if (actual == entities.first)
-        {
-            ++first_detaches;
-            CHECK_EQ(value.value, 10);
-        }
-        else
-        {
-            ++last_detaches;
-            CHECK_EQ(value.value, 30);
-        }
-    });
+    _lifecycle_registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(
+        storage,
+        [this](entity actual, const testing::component<0>& value) {
+            REQUIRE((actual == entities.first || actual == entities.last));
+            if (actual == entities.first)
+            {
+                ++first_detaches;
+                CHECK_EQ(value.value, 10);
+            }
+            else
+            {
+                ++last_detaches;
+                CHECK_EQ(value.value, 30);
+            }
+        }));
 }
 
 single_component_conflict_scenario_fixture::single_component_conflict_scenario_fixture()
 {
-    _lifecycle_registry.on_attach<testing::component<1>>([this](entity, testing::component<1>&) { ++attaches; });
-    _lifecycle_registry.on_detach<testing::component<0>>([this](entity actual, const testing::component<0>& value) {
-        ++detaches;
-        CHECK_EQ(actual, entities.target);
-        CHECK_EQ(value.value, 10);
-    });
+    _lifecycle_registry.on_attach<testing::component<1>>(basic_binding<entity, testing::component<1>&>(
+        storage,
+        [this](entity, testing::component<1>&) { ++attaches; }));
+    _lifecycle_registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(
+        storage,
+        [this](entity actual, const testing::component<0>& value) {
+            ++detaches;
+            CHECK_EQ(actual, entities.target);
+            CHECK_EQ(value.value, 10);
+        }));
 }
 
 two_component_conflict_scenario_fixture::two_component_conflict_scenario_fixture()
 {
-    _lifecycle_registry.on_attach<testing::component<0>>([this](entity, testing::component<0>&) { ++attaches; });
-    _lifecycle_registry.on_detach<testing::component<0>>([this](entity actual, const testing::component<0>& value) {
-        ++detaches;
-        CHECK_EQ(actual, entities.target);
-        CHECK_EQ(value.value, 10);
-    });
+    _lifecycle_registry.on_attach<testing::component<0>>(basic_binding<entity, testing::component<0>&>(
+        storage,
+        [this](entity, testing::component<0>&) { ++attaches; }));
+    _lifecycle_registry.on_detach<testing::component<0>>(basic_binding<entity, const testing::component<0>&>(
+        storage,
+        [this](entity actual, const testing::component<0>& value) {
+            ++detaches;
+            CHECK_EQ(actual, entities.target);
+            CHECK_EQ(value.value, 10);
+        }));
 }
 
 swap_scenario_fixture::swap_scenario_fixture()
