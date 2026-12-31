@@ -53,7 +53,7 @@ auto registry::visit_relations(const inspector& inspect, entity e, Visitor&& vis
             const auto related = entry.read(inspect, e, role);
             if (!related.empty())
             {
-                visitor(relation_view{entry.index(), entry.name(), role, related});
+                visitor(relation_view{entry.index(), entry.name(), entry.full_name(), role, related});
             }
         }
     }

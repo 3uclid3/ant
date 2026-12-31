@@ -21,6 +21,7 @@ target_sources(ant_reflection
       include/ant/reflection/detail/descriptor.hpp
       include/ant/reflection/detail/members.hpp
       include/ant/reflection/detail/relation_vtable.hpp
+      include/ant/reflection/detail/type_name.hpp
       include/ant/reflection/field.hpp
       include/ant/reflection/for_each_field.hpp
       include/ant/reflection/registry.hpp

@@ -79,6 +79,8 @@ TEST_CASE_FIXTURE(fixture, "reflection::registry::visit_relations: visits both c
     types.visit_relations(inspect, entities.root, [&](relation_view view) {
         ++count;
         CHECK_EQ(view.index, relation_indexer::get<family>());
+        CHECK_EQ(view.name, types.relations().front().name());
+        CHECK_EQ(view.full_name, types.relations().front().full_name());
         CHECK_EQ(view.role, relation_end::first);
         REQUIRE_EQ(view.related.size(), 2);
         CHECK(std::ranges::contains(view.related, entities.left));

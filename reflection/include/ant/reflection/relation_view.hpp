@@ -13,6 +13,7 @@ struct relation_view
 {
     relation_index index;
     std::string_view name;
+    std::string_view full_name;
     relation_end role;
     std::span<const entity> related;
 };

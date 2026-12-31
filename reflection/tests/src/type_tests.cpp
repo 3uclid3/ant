@@ -2,6 +2,8 @@
 #include <doctest/doctest.h>
 
 #include <concepts>
+#include <meta>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <typeinfo>
@@ -22,6 +24,32 @@ struct position
 {
     vec2 vec;
 };
+
+template<typename T>
+struct wrapper
+{};
+
+TEST_CASE("reflection::type_of: distinguishes a type identifier from its full name")
+{
+    constexpr auto& t = type_of<position>;
+    static_assert(t.name() == "position");
+    CHECK_EQ(t.full_name(), std::meta::display_string_of(^^position));
+    CHECK(t.full_name().ends_with("::position"));
+}
+
+TEST_CASE("reflection::type_of: short names preserve qualified template arguments")
+{
+    constexpr auto& t = type_of<wrapper<position>>;
+    CHECK_EQ(t.name(), "wrapper<" + std::string{type_of<position>.full_name()} + ">");
+    CHECK_EQ(t.full_name(), std::meta::display_string_of(^^wrapper<position>));
+}
+
+TEST_CASE("reflection::type_of: a pointer keeps its display spelling")
+{
+    constexpr auto& t = type_of<position*>;
+    CHECK_EQ(t.name(), t.full_name());
+    CHECK_EQ(t.full_name(), std::meta::display_string_of(^^position*));
+}
 
 TEST_CASE("reflection::for_each_field: visits the original fields in declaration order")
 {

@@ -294,6 +294,13 @@ int main()
 }
 ```
 
+For a type such as `sim::position`, `name()` returns `position` and
+`full_name()` returns the compiler's display spelling, `sim::position`.
+Template specializations keep their arguments. Types without an identifier
+such as pointers use their display spelling for both names. Relations use
+the same convention. Endpoints and relation views expose `name` and
+`full_name` as data members.
+
 The extension preserves existing entries in the caller's registry. Each
 definition appends its descriptor immediately, so you can inspect the registry
 before `build()`. Repeated definitions across schemas produce duplicate entries.

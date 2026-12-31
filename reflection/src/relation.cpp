@@ -18,6 +18,11 @@ auto relation::name() const noexcept -> std::string_view
     return _vtable->name;
 }
 
+auto relation::full_name() const noexcept -> std::string_view
+{
+    return _vtable->full_name;
+}
+
 auto relation::end(relation_end role) const noexcept -> const endpoint&
 {
     return _vtable->end(role).descriptor;

@@ -20,6 +20,7 @@ public:
     struct endpoint
     {
         std::string_view name;
+        std::string_view full_name;
         ant::cardinality cardinality;
     };
 
@@ -27,6 +28,7 @@ public:
 
     [[nodiscard]] auto index() const noexcept -> relation_index;
     [[nodiscard]] auto name() const noexcept -> std::string_view;
+    [[nodiscard]] auto full_name() const noexcept -> std::string_view;
     [[nodiscard]] auto end(relation_end role) const noexcept -> const endpoint&;
     [[nodiscard]] auto read(const inspector& inspect, entity e, relation_end role) const noexcept -> std::span<const entity>;
 

@@ -7,6 +7,7 @@
 #include <utility>
 
 #include <ant/reflection/detail/members.hpp>
+#include <ant/reflection/detail/type_name.hpp>
 #include <ant/reflection/field.hpp>
 
 namespace ant::reflection::detail {
@@ -21,7 +22,7 @@ template<typename T>
 inline constexpr auto fields = make_fields<T>();
 
 template<typename T>
-inline constexpr type descriptor{std::meta::display_string_of(^^T), sizeof(T), alignof(T), fields<T>};
+inline constexpr type descriptor{type_name(^^T), std::meta::display_string_of(^^T), sizeof(T), alignof(T), fields<T>};
 
 template<typename T, std::meta::info Member>
 consteval auto make_field() -> field

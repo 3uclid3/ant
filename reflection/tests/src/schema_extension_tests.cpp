@@ -1,6 +1,8 @@
 #include <ant/reflection/schema_extension.hpp>
 #include <doctest/doctest.h>
 
+#include <meta>
+
 #include <ant/component/component_index.hpp>
 #include <ant/reflection/registry.hpp>
 #include <ant/reflection/type.hpp>
@@ -43,10 +45,13 @@ TEST_CASE_FIXTURE(fixture, "reflection::schema_extension::define: registers both
     REQUIRE_EQ(types.relations().size(), 1);
     const relation& entry = types.relations().front();
     CHECK_EQ(entry.index(), relation_indexer::get<affiliation>());
-    CHECK(entry.name().ends_with("affiliation"));
-    CHECK(entry.end(relation_end::first).name.ends_with("colony"));
+    CHECK_EQ(entry.name(), "affiliation");
+    CHECK_EQ(entry.full_name(), std::meta::display_string_of(^^affiliation));
+    CHECK_EQ(entry.end(relation_end::first).name, "colony");
+    CHECK_EQ(entry.end(relation_end::first).full_name, std::meta::display_string_of(^^colony));
     CHECK_EQ(entry.end(relation_end::first).cardinality, cardinality::one);
-    CHECK(entry.end(relation_end::second).name.ends_with("colonist"));
+    CHECK_EQ(entry.end(relation_end::second).name, "colonist");
+    CHECK_EQ(entry.end(relation_end::second).full_name, std::meta::display_string_of(^^colonist));
     CHECK_EQ(entry.end(relation_end::second).cardinality, cardinality::many);
 }
 
